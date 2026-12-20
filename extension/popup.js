@@ -1,0 +1,26 @@
+(async () => {
+  'use strict';
+  const F = globalThis.Forklight;
+  const panel = globalThis.ForklightPanel(document.querySelector('main'));
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  let info;
+  if (tab?.id) {
+    try {
+      info = await chrome.tabs.sendMessage(tab.id, { type: 'forklight:context' });
+    } catch {
+      // A non-GitHub tab, a protected route or a tab open before installation.
+    }
+  }
+  const where = {
+    active: info?.active === true,
+    account: F.login(info?.account),
+    repository: F.slug(info?.repository),
+    parent: F.slug(info?.parent),
+  };
+  const dark = info?.dark ?? matchMedia('(prefers-color-scheme: dark)').matches;
+  const update = async () => panel.draw({ where, dark, ...(await F.state(where.account)) });
+  chrome.storage.onChanged.addListener((_, area) => {
+    if (area === 'local') update();
+  });
+  await update();
+})();

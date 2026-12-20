@@ -1,0 +1,13 @@
+{
+  "name": "forklight",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local repository pins, fork filters and pull request shortcuts for GitHub.",
+  "scripts": {
+    "test": "node --test tests/core.test.cjs tests/repos.test.cjs",
+    "test:browser": "node --test tests/browser.cjs"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1"
+  }
+}

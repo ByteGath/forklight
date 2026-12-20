@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en" data-color-mode="dark" data-dark-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <base target="_blank">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="user-login" content="ByteGath">
+  <title>Forklight · Local preview</title>
+  <style>
+    *{box-sizing:border-box}
+    :root{color-scheme:dark;--bgColor-default:#0d1117;--bgColor-muted:#171e27;--borderColor-default:#303945;--fgColor-default:#eff4f8}
+    body{margin:0;color:var(--fgColor-default);font:14px/1.5 system-ui,sans-serif;background:var(--bgColor-default)}
+    #demo{max-width:980px;margin:auto;padding:22px 28px}
+    #example{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 0;border-bottom:1px solid var(--borderColor-default);}
+    .demo-label{font-weight:600;font-size:16px;}
+    .demo-label span{margin-left:8px;color:#9eaabd;font-weight:400;font-size:13px}
+    #example nav{margin-left:auto}
+    #demo a{color:#8bc4f8;text-decoration:none}
+    #demo a:hover{text-decoration:underline;}
+    #demo h1{font-weight:630;font-size:25px;margin:23px 0 3px;letter-spacing:-.7px;}
+    #demo p{font-size:14px;margin:0 0 15px;color:#b0bdcb}
+    #demo h3{margin:0 0 6px;font-size:17px;overflow-wrap:anywhere}
+    #demo ul{list-style:none;padding:0;margin:0;}
+    #demo li{border-bottom:1px solid var(--borderColor-default);padding:18px 0;}
+    #demo .Label{border:1px solid #414c5c;border-radius:12px;color:#aebbd0;font-size:11px;line-height:18px;display:inline-block;vertical-align:middle;margin-left:5px;font-weight:500;padding:0 7px}
+    #demo .sub{font-size:12px;color:#a2b0c3;display:block;margin-bottom:5px;}
+    #demo .sub a{color:#b8c7d3;text-decoration:underline;}
+    #demo .meta{font-size:12px;display:flex;gap:14px;color:#aab6c7}
+    #demo .lang:before{content:"";display:inline-block;border-radius:100%;width:10px;height:10px;background:#448cc5;margin-right:5px}
+    #demo footer{margin-top:20px;display:flex;gap:12px;justify-content:space-between;color:#98a7bb;font-size:12px;align-items:center;}
+    #demo footer button {padding:5px 9px;font:inherit;border:1px solid #445064;border-radius:7px;color:#edf2f6;background:#19222e;cursor:pointer;}
+    @media (max-width:620px){#demo{padding:12px;}#demo .demo-label span{display:block;margin:0}#demo h1{font-size:21px;}}
+    /* PAGE_STYLES */
+  </style>
+</head>
+<body>
+  <main id="demo">
+    <header id="example" class="AppHeader">
+      <div class="demo-label">Forklight <span>Interactive preview</span></div>
+      <nav class="AppHeader-globalBar-end"></nav>
+    </header>
+    <h1>Repositories</h1>
+    <p>Try Forks, pin a project or open the menu at the top right. Changes last until you reload.</p>
+    <div id="user-repositories-list">
+      <ul>
+        <li itemprop="owns" class="public fork">
+          <h3><a href="/ByteGath/davinci-resolve-mcp" itemprop="name codeRepository">davinci-resolve-mcp</a> <span class="Label">Public</span></h3>
+          <span class="sub">Forked from <a href="/samuelgursky/davinci-resolve-mcp">samuelgursky/davinci-resolve-mcp</a></span>
+          <p itemprop="description">MCP server integration for DaVinci Resolve Studio</p>
+          <div class="meta"><span itemprop="programmingLanguage" class="lang">Python</span><span>MIT License</span></div>
+        </li>
+        <li itemprop="owns" class="public source">
+          <h3><a href="/ByteGath/resolve-editing-mcp" itemprop="name codeRepository">resolve-editing-mcp</a> <span class="Label">Public</span></h3>
+          <p itemprop="description">Find overlapping subtitles in DaVinci Resolve SRT exports from the terminal or an MCP client.</p>
+          <div class="meta"><span itemprop="programmingLanguage" class="lang">Python</span><span>MIT License</span></div>
+        </li>
+      </ul>
+    </div>
+    <footer><span>Sample view · GitHub links open in a new tab</span><button id="reload">Reset demo</button></footer>
+  </main>
+  <script>
+    (() => {
+      const saved = {};
+      const listeners = [];
+      function notify(){for (const fn of listeners) fn({},'local');}
+      const mock = {
+        runtime: { id:'preview', getManifest:()=>({version:'__VERSION__'}), getURL:()=>'__CSS__', onMessage: { addListener(){} } },
+        storage: {
+          local: {
+            async get(){return {...saved};},
+            async set(props){Object.assign(saved,props); notify();},
+            async remove(keys){for (const key of [keys].flat()) delete saved[key]; notify();}
+          },
+          onChanged: { addListener(fn){listeners.push(fn);} }
+        }
+      };
+      document.getElementById('reload').addEventListener('click',()=>location.reload());
+      document.addEventListener('click',event=>{
+        const link = event.composedPath().find(node=>node instanceof HTMLAnchorElement);
+        if (!link) return;
+        const url = new URL(link.getAttribute('href'),'https://github.com/');
+        if (url.origin === 'https://github.com') {
+          link.href=url.href;
+          link.target='_blank';
+          link.rel='noopener noreferrer';
+        }
+      },true);
+      ((chrome, location) => {
+        /* EXTENSION */
+      })(mock,new URL('https://github.com/ByteGath?tab=repositories'));
+    })();
+  </script>
+</body>
+</html>

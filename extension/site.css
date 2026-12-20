@@ -1,0 +1,101 @@
+/* Only style the surfaces Forklight owns, plus the optional page finishes. */
+html[data-fl-skin] [data-fl-hidden] {
+  display: none !important;
+}
+html[data-fl-skin] [data-forklight='launcher'] {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+html[data-fl-skin] [data-forklight='launcher'][data-floating] {
+  position: fixed;
+  left: 18px;
+  bottom: 18px;
+  z-index: 32;
+}
+html[data-fl-skin] [data-forklight='row-actions'] {
+  display: inline-flex;
+  vertical-align: middle;
+  line-height: 1;
+}
+html[data-fl-skin] [data-forklight='repo-bar'],
+html[data-fl-skin] [data-forklight='pull-bar'] {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  flex-basis: 100%;
+  margin: 12px 0;
+}
+html[data-fl-skin] [data-forklight='panel'] {
+  height: 0;
+  width: 0;
+}
+html[data-fl-skin] [data-fl-row='fork'] a[href][class*='Link--muted'][class*='Link--inTextBlock'] {
+  color: var(--fl-site-accent);
+}
+html[data-fl-cards] #user-repositories-list li[data-fl-row] {
+  margin-block: 10px;
+  padding: 18px 20px !important;
+  border: 1px solid var(--borderColor-default, #6677884d) !important;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bgColor-muted, #66778818) 47%, transparent);
+}
+html[data-fl-cards] #user-repositories-list li[data-fl-row]:is(:hover, :focus-within) {
+  border-color: color-mix(
+    in srgb,
+    var(--fl-site-accent) 48%,
+    var(--borderColor-default, #66778866)
+  ) !important;
+}
+html[data-fl-cards] #user-repositories-list li[data-fl-row] h3 {
+  font-size: 17px;
+  line-height: 29px;
+}
+html[data-fl-cards] #user-repositories-list li[data-fl-row] [itemprop='description'] {
+  max-width: 68ch;
+  width: auto;
+}
+html[data-fl-cards] #user-repositories-list li[data-fl-row] h3 a[itemprop~='codeRepository'] {
+  color: var(--fgColor-default, inherit);
+  font-weight: 600;
+}
+html[data-fl-skin='oled'][data-fl-native-dark] {
+  --bgColor-default: #000 !important;
+  --bgColor-muted: #0c0c0e !important;
+  --bgColor-inset: #000 !important;
+  --bgColor-neutral-muted: #8c929624 !important;
+  --borderColor-default: #303033 !important;
+  --borderColor-muted: #222224 !important;
+  --color-canvas-default: #000 !important;
+  --color-canvas-subtle: #0c0c0e !important;
+  --header-bgColor: #050505 !important;
+}
+html[data-fl-skin='glass'] body {
+  background-image: radial-gradient(
+    ellipse at 5% 0%,
+    color-mix(in srgb, var(--fl-site-accent) 7%, transparent),
+    transparent 54%
+  );
+  background-repeat: no-repeat;
+  background-size: 100% 650px;
+}
+html[data-fl-skin='glass'] :is(.AppHeader, .Header) {
+  backdrop-filter: blur(28px) saturate(145%);
+  background-color: color-mix(in srgb, var(--bgColor-default, #141a22) 86%, transparent);
+}
+html:is([data-fl-skin='glass'], [data-fl-skin='oled'])
+  :is(.UnderlineNav-item, .UnderlineNav-body a)[aria-current]:after {
+  background: var(--fl-site-accent);
+}
+@media (max-width: 620px) {
+  html[data-fl-skin] [data-marketing-header] [data-forklight='launcher'] {
+    padding-inline: 6px;
+  }
+  html[data-fl-cards] #user-repositories-list li[data-fl-row] {
+    padding: 10px 12px !important;
+  }
+  html[data-fl-skin] [data-forklight='launcher'][data-floating] {
+    left: 10px;
+    bottom: 10px;
+  }
+}

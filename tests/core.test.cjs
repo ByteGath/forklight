@@ -1,0 +1,191 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const core = require('../extension/core.js');
+
+test('upstream links only point to the expected public GitHub origin and author', () => {
+  const url = new URL(core.contributions('octokit/rest.js', 'octocat'));
+  assert.equal(url.origin, 'https://github.com');
+  assert.equal(url.pathname, '/octokit/rest.js/pulls');
+  assert.equal(url.searchParams.get('q'), 'is:pr author:octocat');
+  for (const invalid of ['//evil.com/repo', 'a/b/../settings', 'owner/name#x', 'https://example.com/a/b']) {
+    assert.throws(() => core.contributions(invalid, 'octocat'));
+  }
+  assert.throws(() => core.contributions('octokit/rest.js', 'octocat is:closed'));
+});
+
+test('exposes API on globalThis and module.exports', () => {
+  assert.equal(globalThis.Forklight, core);
+  assert.equal(typeof core.login, 'function');
+  assert.equal(typeof core.slug, 'function');
+  assert.equal(typeof core.safePage, 'function');
+  assert.equal(typeof core.parsePrefs, 'function');
+  assert.equal(typeof core.pinKey, 'function');
+  assert.equal(typeof core.parsePins, 'function');
+  assert.equal(typeof core.pullsUrl, 'function');
+});
+
+test('login accepts valid GitHub handles and rejects invalid values', () => {
+  assert.equal(core.login('octocat'), 'octocat');
+  assert.equal(core.login('a'), 'a');
+  assert.equal(core.login('Org_1-test'), 'Org_1-test');
+  assert.equal(core.login('guest'), 'guest');
+  assert.equal(core.login('a'.repeat(100)), 'a'.repeat(100));
+
+  for (const bad of ['', '-lead', '_lead', 'has space', 'a/b', 'a.b', 'a'.repeat(101), null, undefined, 42]) {
+    assert.equal(core.login(bad), '', `expected empty string for ${String(bad)}`);
+  }
+});
+
+test('slug accepts valid owner/repo slugs and rejects invalid values', () => {
+  assert.equal(core.slug('octocat/Hello-World'), 'octocat/Hello-World');
+  assert.equal(core.slug('org_1/repo.js'), 'org_1/repo.js');
+  assert.equal(core.slug('org/.github'), 'org/.github');
+  assert.equal(core.slug('o/' + 'r'.repeat(100)), 'o/' + 'r'.repeat(100));
+
+  const bad = [
+    '',
+    'octocat',
+    'octocat/repo/extra',
+    '/repo',
+    'octocat/',
+    'octocat/.',
+    'octocat/..',
+    '-bad/repo',
+    'octocat/bad name',
+    'o/' + 'r'.repeat(101),
+    null,
+    undefined,
+    42,
+  ];
+  for (const value of bad) {
+    assert.equal(core.slug(value), '', `expected empty string for ${String(value)}`);
+  }
+});
+
+test('safePage allows standard GitHub pages and blocks protected paths and other origins', () => {
+  const allowed = [
+    'https://github.com/',
+    'https://github.com/octocat',
+    'https://github.com/octocat/Hello-World',
+    'https://github.com/pulls',
+    'https://github.com/octocat/settings-helper',
+  ];
+  for (const url of allowed) {
+    assert.equal(core.safePage(new URL(url)), true, `expected safe: ${url}`);
+  }
+
+  const blocked = [
+    'http://github.com/octocat',
+    'https://gist.github.com/octocat',
+    'https://evil.example/octocat',
+    'https://github.com/login',
+    'https://github.com/login/device',
+    'https://github.com/sessions/two-factor',
+    'https://github.com/settings',
+    'https://github.com/settings/profile',
+    'https://github.com/SETTINGS/tokens',
+    'https://github.com/account/billing',
+    'https://github.com/signup',
+    'https://github.com/password_reset',
+    'https://github.com/auth/callback',
+    'https://github.com/logout',
+    'https://github.com/octocat/Hello-World/settings',
+    'https://github.com/octocat/Hello-World/settings/actions',
+    'https://github.com/apps/my-app/installations',
+    'https://github.com/apps/my-app/installations/123',
+  ];
+  for (const url of blocked) {
+    assert.equal(core.safePage(new URL(url)), false, `expected blocked: ${url}`);
+  }
+});
+
+test('parsePrefs validates types, enums, and own accent keys without mutating defaults', () => {
+  const baseline = core.parsePrefs({});
+  assert.deepEqual(baseline, core.defaults);
+  assert.notEqual(baseline, core.defaults);
+
+  assert.deepEqual(
+    core.parsePrefs({
+      enabled: false,
+      navigation: false,
+      originalsFirst: true,
+      skin: 'oled',
+      accent: 'iris',
+      unknownKey: 'ignored',
+    }),
+    {
+      ...core.defaults,
+      enabled: false,
+      navigation: false,
+      originalsFirst: true,
+      skin: 'oled',
+      accent: 'iris',
+    }
+  );
+
+  assert.deepEqual(
+    core.parsePrefs({
+      enabled: 'false',
+      pulls: 0,
+      skin: 'neon',
+      accent: 'toString',
+    }),
+    core.defaults
+  );
+  assert.deepEqual(core.parsePrefs({ accent: 'constructor' }), core.defaults);
+});
+
+test('pinKey and parsePins isolate accounts, normalize case, sort, and ignore invalid entries', () => {
+  assert.equal(core.pinKey('OctoCat', 'OctoCat/Hello-World'), core.pinKey('octocat', 'octocat/hello-world'));
+  assert.throws(() => core.pinKey('octocat', 'not-a-slug'));
+  assert.throws(() => core.pinKey('octocat', 'octocat/..'));
+
+  const aliceA = core.pinKey('alice', 'octocat/alpha');
+  const aliceB = core.pinKey('alice', 'octocat/Beta');
+  const bobA = core.pinKey('bob', 'octocat/gamma');
+  const raw = {
+    [aliceB]: 'octocat/Beta',
+    [aliceA]: 'octocat/alpha',
+    [bobA]: 'octocat/gamma',
+    [core.pinKey('alice', 'octocat/wrong')]: 'octocat/other',
+    [core.pinKey('alice', 'octocat/invalid')]: 'invalid',
+    unrelated: 'octocat/noise',
+  };
+
+  assert.deepEqual(core.parsePins(raw, 'Alice'), ['octocat/alpha', 'octocat/Beta']);
+  assert.deepEqual(core.parsePins(raw, 'bob'), ['octocat/gamma']);
+  assert.deepEqual(core.parsePins(raw, 'charlie'), []);
+});
+
+test('signed-out pin namespace does not collide with the real account guest', () => {
+  const signedOutKey = core.pinKey('', 'octocat/Hello-World');
+  const guestKey = core.pinKey('guest', 'octocat/Hello-World');
+  assert.notEqual(signedOutKey, guestKey);
+  assert.notEqual(core.pinKey(undefined, 'octocat/Hello-World'), core.pinKey('Guest', 'octocat/Hello-World'));
+
+  const raw = {
+    [core.pinKey('', 'octocat/signed-out-repo')]: 'octocat/signed-out-repo',
+    [core.pinKey('guest', 'octocat/guest-repo')]: 'octocat/guest-repo',
+  };
+  assert.deepEqual(core.parsePins(raw, ''), ['octocat/signed-out-repo']);
+  assert.deepEqual(core.parsePins(raw, 'guest'), ['octocat/guest-repo']);
+});
+
+test('pullsUrl builds global and repo-scoped filter URLs and rejects invalid inputs', () => {
+  for (const [id, , , queryPart] of core.filters) {
+    const globalUrl = new URL(core.pullsUrl(id));
+    assert.equal(globalUrl.origin, core.host);
+    assert.equal(globalUrl.pathname, '/pulls');
+    assert.equal(globalUrl.searchParams.get('q'), `is:pr author:@me ${queryPart}`);
+
+    const repoUrl = new URL(core.pullsUrl(id, 'octocat/Hello-World'));
+    assert.equal(repoUrl.origin, core.host);
+    assert.equal(repoUrl.pathname, '/octocat/Hello-World/pulls');
+    assert.equal(repoUrl.searchParams.get('q'), `is:pr ${queryPart}`);
+  }
+
+  assert.throws(() => core.pullsUrl('missing'));
+  assert.throws(() => core.pullsUrl('open', 'invalid-repo'));
+});
