@@ -123,7 +123,7 @@ test('parsePrefs validates types, enums, and own accent keys without mutating de
       ...core.defaults,
       enabled: false,
       navigation: false,
-      originalsFirst: true,
+      startView: 'original',
       skin: 'oled',
       accent: 'iris',
     }
@@ -139,6 +139,11 @@ test('parsePrefs validates types, enums, and own accent keys without mutating de
     core.defaults
   );
   assert.deepEqual(core.parsePrefs({ accent: 'constructor' }), core.defaults);
+  assert.equal(core.parsePrefs({ startView: 'pinned' }).startView, 'all');
+  assert.equal(core.parsePrefs({ startView: 'constructor' }).startView, 'all');
+  for (const startView of ['all', 'public', 'private', 'fork', 'original']) {
+    assert.equal(core.parsePrefs({ originalsFirst: true, startView }).startView, startView);
+  }
 });
 
 test('pinKey and parsePins isolate accounts, normalize case, sort, and ignore invalid entries', () => {

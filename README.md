@@ -1,6 +1,6 @@
 # Forklight for GitHub
 
-Pick out your own projects, see which repos are forks, and jump from a fork to its owner's pull requests in the original project. Pin a repo here without changing your public GitHub profile.
+See your public projects without mixing in forks or private work. Pin repositories in your browser and jump from a fork to its owner's pull requests in the original project.
 
 ![Forklight shows the upstream pull requests for a fork and marks PaneBloom as pinned](docs/repositories.png)
 
@@ -13,14 +13,29 @@ Pick out your own projects, see which repos are forks, and jump from a fork to i
 
 For updates, replace the unpacked files and click **Reload** on the extension. There is no automatic updater.
 
-## First minute
+## Repository filters
 
-- Visit [a profile with both kinds of repo](https://github.com/ByteGath?tab=repositories). Click **Originals**, then **Forks**. The counts and search field cover the current page. Use GitHub's own search for results across pages.
+Open the **Repositories** tab on a [GitHub profile](https://github.com/ByteGath?tab=repositories). Choose **Public** to show the public projects the account owns without its forks.
+
+| View | What it shows |
+| --- | --- |
+| All | Every repository on this page |
+| Public | Public repositories that are not forks |
+| Private | Private repositories, including private forks |
+| Forks | Every fork, regardless of visibility |
+| Originals | All repositories that are not forks, including private ones |
+
+Search and counts apply to the current page. Forklight uses the visibility information GitHub displays. A repository with no recognized visibility stays out of **Public**. **Pinned**, **Archived** and **Internal** are separate filters below the toolbar. The last two appear when relevant.
+
+To open directly to Public, choose **Settings → Start on → Public**. Existing **Start on Originals** preferences carry over. These filters only change the list on your screen. They do not change who can access a repository.
+
+## Shortcuts
+
 - On a fork, **Upstream PRs** opens a GitHub search for the fork owner's contributions to the source repo. The shortcut appears when GitHub supplies the upstream name.
 - Click the pin next to a repo. Open the drawer with **Alt + Shift + G** or the fork icon to find it again. Press **Esc** to close the drawer.
 - On a repository's pull request list, choose **Changes requested**, **Approved**, **Merged** or another review shortcut. Each opens a fresh GitHub search. **Awaiting review** means open, non-draft PRs with no reviews.
 
-The drawer shows the signed-in handle, even when you're on somebody else's profile. Open the [settings](docs/settings.png) to start on Originals, turn individual features off, or choose an accent and a finish. OLED darkens GitHub's dark theme. The toolbar popup opens links in new tabs. If you turn Forklight off, reopen the popup to turn it back on.
+The drawer shows the signed-in handle, even when you're on somebody else's profile. Open the [settings](docs/settings.png) to choose a starting view, turn individual features off or pick an accent and finish. OLED darkens GitHub's dark theme. The toolbar popup opens links in new tabs. If you turn Forklight off, reopen the popup to turn it back on.
 
 ## Privacy
 
@@ -40,7 +55,7 @@ npm run test:browser
 If you already have Chrome for Testing or Chromium, set `FORKLIGHT_BROWSER` to its executable path and skip the browser download.
 
 - `node scripts/preview.cjs` builds a standalone demo at `dist/Preview.html` using the same UI scripts and in-memory settings.
-- `python scripts/package.py` builds `dist/forklight-0.1.1.zip` from an explicit file list using Python 3.10 or newer. The ZIP contains the extension and license only.
+- `python scripts/package.py` builds `dist/forklight-0.2.0.zip` from an explicit file list using Python 3.10 or newer. The ZIP contains the extension and license only.
 
 ## Contributing
 

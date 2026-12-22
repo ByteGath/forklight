@@ -152,6 +152,12 @@
           el('span', { class: 'toggle' })
         );
 
+      const startView = el(
+        'select',
+        { 'data-key': 'startView', change: (event) => save('startView', event.target.value) },
+        ...F.repoViews.map(([value, name]) => el('option', { value }, name))
+      );
+      startView.value = prefs.startView;
       const skins = el('div', { class: 'choices' });
       for (const [key, name] of [
         ['native', 'GitHub'],
@@ -199,7 +205,7 @@
           toggle('navigation', 'Navigation drawer'),
           toggle('identity', 'Account name in header'),
           toggle('repositories', 'Filters & pins on repo lists'),
-          toggle('originalsFirst', 'Start on Originals'),
+          el('label', { class: 'switch-row' }, 'Start on', startView),
           toggle('cards', 'Repository cards'),
           toggle('pulls', 'Pull request filters')
         ),
@@ -210,7 +216,7 @@
             type: 'button',
             class: 'quiet',
             'data-key': 'reset',
-            click: () => chrome.storage.local.remove(Object.keys(F.defaults)).catch(warn),
+            click: () => chrome.storage.local.remove(F.preferenceKeys).catch(warn),
           },
           'Reset settings'
         ),

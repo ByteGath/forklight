@@ -35,14 +35,18 @@
     '[class*="LanguageLabelContainer"]',
   ];
   const BADGE_SEL = '[data-listview-item-visibility-label="true"], .Label, [data-component="Label"]';
+  const ORG_LIST = 'react-app[app-name="org-repos-list"]';
+  const ORG_DATA = 'script[data-target="react-app.embeddedData"]';
   const TOPIC_SEL = '.topic-tag, [data-testid$="-topic-link"], [class*="TopicsList"]';
   const SLUG_RE = /^[A-Za-z0-9._-]+$/;
   const TYPE_CHECKS = {
     all: () => true,
     original: (r) => !r.fork,
     fork: (r) => Boolean(r.fork),
+    public: (r) => r.visibility === 'public' && !r.fork,
+    private: (r) => r.visibility === 'private',
+    internal: (r) => r.visibility === 'internal',
     archived: (r) => Boolean(r.archived),
-    private: (r) => Boolean(r.private),
     pinned: (_, p) => Boolean(p),
   };
 
@@ -115,10 +119,8 @@
     return null;
   }
 
-  function readEmbeddedForks(container) {
-    const raw = container
-      .closest('react-app[app-name="org-repos-list"]')
-      ?.querySelector('script[data-target="react-app.embeddedData"]')?.textContent;
+  function readEmbeddedRepos(container) {
+    const raw = container.closest(ORG_LIST)?.querySelector(ORG_DATA)?.textContent;
     let repos;
     try {
       repos = raw && JSON.parse(raw)?.payload?.orgReposPageRoute?.repositories;
@@ -128,14 +130,12 @@
     if (!Array.isArray(repos)) return null;
     return new Map(
       repos
-        .filter(
-          (r) => typeof r?.owner === 'string' && typeof r?.name === 'string' && typeof r?.isFork === 'boolean'
-        )
-        .map((r) => [`${r.owner}/${r.name}`.toLowerCase(), r.isFork])
+        .filter((r) => typeof r?.owner === 'string' && typeof r?.name === 'string')
+        .map((r) => [`${r.owner}/${r.name}`.toLowerCase(), r])
     );
   }
 
-  function extractRow(el, titleSels, embeddedForks) {
+  function extractRow(el, titleSels, embeddedRepos) {
     if (el.closest(EXCLUDED)) return null;
     let titleAnchor = null,
       slug = null;
@@ -156,28 +156,43 @@
     const descEl = el.querySelector(DESC_SEL);
     const langEl = pick(el, LANG_SELS);
     const parent = extractParent(el, titleAnchor, slug, descEl);
+    const meta = embeddedRepos?.get(slug.toLowerCase());
     let archived = el.classList.contains('archived');
-    let isPrivate = el.classList.contains('private');
-    let fork = Boolean(parent) || el.classList.contains('fork');
+    let fork = Boolean(parent) || el.classList.contains('fork') || meta?.isFork === true;
+
+    // A restricted marker wins when the row and its embedded metadata disagree.
+    const priority = ['private', 'internal', 'public'];
+    const markers = new Set(priority.filter((key) => el.classList.contains(key)));
+    function readLabel(text) {
+      const words = clean(text).toLowerCase().split(' ');
+      const type = priority.includes(words[0]) ? words.shift() : null;
+      if (!words.every((word) => /^(archive|archived|template|fork)$/.test(word))) return;
+      if (type) markers.add(type);
+      if (words.includes('archive') || words.includes('archived')) archived = true;
+      if (words.includes('fork')) fork = true;
+    }
+    if (meta) {
+      readLabel(meta.type);
+      readLabel(meta.visibility);
+      if (meta.isPrivate === true) markers.add('private');
+      if (meta.isInternal === true) markers.add('internal');
+    }
 
     for (const badge of el.querySelectorAll(BADGE_SEL)) {
       if (
         descEl?.contains(badge) ||
-        badge.closest('[role="tooltip"], button, a[href*="/search?"]') ||
+        badge.closest('[role="tooltip"], button, a[href*="/search?"], a[href*="/topics/"]') ||
         isTopic(badge)
       )
         continue;
-      const label = clean(badge.textContent);
-      const isVis = badge.getAttribute('data-listview-item-visibility-label') === 'true';
+      readLabel(badge.textContent);
       if (
-        /^(?:(?:public|private|internal)\s+)?archive(?:d)?$/i.test(label) ||
-        (isVis && /\barchive(?:d)?\b/i.test(label))
+        badge.matches('[data-listview-item-visibility-label="true"]') &&
+        /\barchive(?:d)?\b/i.test(badge.textContent)
       )
         archived = true;
-      if (/^private(?:\s+(?:archive|archived|template|fork))?$/i.test(label)) isPrivate = true;
-      if (/^(?:(?:public|private|internal)\s+)?fork$/i.test(label)) fork = true;
     }
-    if (!fork && embeddedForks?.get(slug.toLowerCase()) === true) fork = true;
+    const visibility = priority.find((key) => markers.has(key)) || 'unknown';
 
     return {
       element: el,
@@ -187,7 +202,7 @@
       fork,
       parent,
       archived,
-      private: isPrivate,
+      visibility,
       language: langEl && !descEl?.contains(langEl) ? clean(langEl.textContent) : '',
     };
   }
@@ -200,12 +215,39 @@
         const rowEls = [...container.querySelectorAll(ROW_SEL)].filter(
           (el, _, all) => !all.some((p) => p !== el && p.contains(el))
         );
-        const embeddedForks = readEmbeddedForks(container);
-        const rows = rowEls.map((el) => extractRow(el, titleSels, embeddedForks)).filter(Boolean);
+        const embeddedRepos = readEmbeddedRepos(container);
+        const rows = rowEls.map((el) => extractRow(el, titleSels, embeddedRepos)).filter(Boolean);
         if (rows.length) return { container, rows };
       }
     }
     return null;
+  }
+
+  // GitHub can change a visibility label without replacing the list or its row.
+  function observeVisibility(container, refresh) {
+    const observer = new MutationObserver((records) => {
+      for (const m of records) {
+        const el = m.type === 'characterData' ? m.target.parentElement : m.target;
+        if (
+          el?.matches(ORG_DATA) ||
+          el?.closest(BADGE_SEL) ||
+          (m.type === 'attributes' &&
+            (el.matches('[data-fl-row]') || m.attributeName !== 'class' || /\bLabel\b/.test(m.oldValue)))
+        ) {
+          refresh();
+          break;
+        }
+      }
+    });
+    // The organization list stores fork flags in a sibling script.
+    observer.observe(container.closest(ORG_LIST) || container, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributeOldValue: true,
+      attributeFilter: ['class', 'data-component', 'data-listview-item-visibility-label'],
+    });
+    return observer;
   }
 
   function matches(row, filter) {
@@ -221,7 +263,7 @@
     return q.split(/\s+/).every((term) => haystack.includes(term));
   }
 
-  const api = { findList, matches, parseRepoSlug };
+  const api = { findList, matches, observeVisibility, parseRepoSlug };
   root.ForklightRepos = api;
   if (typeof module === 'object' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

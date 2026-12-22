@@ -22,7 +22,7 @@
     // A missing content script does not imply a signed-out GitHub session.
     const state = where.active
       ? await F.state(where.account)
-      : { prefs: F.parsePrefs(await chrome.storage.local.get(Object.keys(F.defaults))), pins: [] };
+      : { prefs: F.parsePrefs(await chrome.storage.local.get(F.preferenceKeys)), pins: [] };
     panel.draw({ where, dark, ...state });
   }
   chrome.storage.onChanged.addListener((_, area) => {

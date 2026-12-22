@@ -34,6 +34,7 @@
   }
 
   function dispose() {
+    listBar?.visibility.disconnect();
     if (drawer?.dialog.open) drawer.dialog.close();
     for (const host of mounts) host.remove();
     mounts.clear();
@@ -168,18 +169,16 @@
     return { host, box, pin };
   }
 
-  const groups = [
-    ['all', 'All'],
-    ['original', 'Originals', 'repo'],
-    ['fork', 'Forks', 'fork'],
+  const otherViews = [
     ['pinned', 'Pinned', 'pin'],
-    ['private', 'Private', 'lock'],
     ['archived', 'Archived', 'archive'],
+    ['internal', 'Internal', 'building'],
   ];
 
   function createRepoBar(container, previous) {
     const { host, box } = create('repo-bar');
     const tabs = el('div', { class: 'tabs', role: 'group', 'aria-label': 'Repository filters' });
+    const extras = el('div', { class: 'extra-filters', role: 'group', 'aria-label': 'Other filters' });
     const search = el('input', {
       type: 'search',
       placeholder: 'Filter this page…',
@@ -195,6 +194,7 @@
       {
         type: 'button',
         class: 'reset',
+        title: 'Clear search and show all repositories on this page',
         click: () => {
           search.value = '';
           listBar.type = 'all';
@@ -205,12 +205,13 @@
       'Clear'
     );
     const options = new Map();
-    for (const [type, text, glyph] of groups) {
+    function addFilter(parent, [type, text, glyph, title]) {
       const control = el(
         'button',
         {
           class: 'tab',
           type: 'button',
+          title,
           click: () => {
             listBar.type = type;
             filterRows();
@@ -221,22 +222,26 @@
         el('span', { class: 'total' })
       );
       options.set(type, control);
-      tabs.append(control);
+      parent.append(control);
     }
+    for (const view of F.repoViews) addFilter(tabs, view);
+    for (const view of otherViews) addFilter(extras, view);
     const bar = el('div', { class: 'bar' }, tabs, el('label', { class: 'search' }, icon('search'), search));
-    box.append(bar, el('div', { class: 'result' }, summary, reset));
+    box.append(bar, el('div', { class: 'result' }, summary, reset, extras));
     container.before(host);
+    previous?.visibility.disconnect();
     if (previous) search.value = previous.search.value;
     return {
       host,
       box,
       container,
+      visibility: R.observeVisibility(container, schedule),
       search,
       summary,
       reset,
       options,
       rows: [],
-      type: previous?.type ?? (view.prefs.originalsFirst ? 'original' : 'all'),
+      type: previous?.type ?? view.prefs.startView,
     };
   }
 
@@ -261,17 +266,20 @@
     for (const [key, control] of options) {
       const n = rows.filter((r) => R.matches(r, { type: key, query, pinned: hasPin(r.slug) })).length;
       control.hidden =
-        (key === 'archived' || key === 'private') &&
+        (key === 'archived' || key === 'internal') &&
         key !== type &&
         !rows.some((r) => R.matches(r, { type: key }));
       control.setAttribute('aria-pressed', String(key === type));
       control.querySelector('.total').textContent = n;
     }
-    summary.textContent = count ? count + ' of ' + rows.length + ' on this page' : 'No matches on this page';
+    const scope = type === 'public' ? 'Excludes forks' : type === 'original' ? 'All non-forks' : '';
+    const total = count ? count + ' of ' + rows.length + ' on this page' : 'No matches on this page';
+    summary.textContent = scope ? total + ' · ' + scope : total;
     reset.hidden = type === 'all' && !query;
   }
 
   function removeList() {
+    listBar?.visibility.disconnect();
     listBar?.host.remove();
     for (const row of listBar?.rows || []) {
       row.actions?.host.remove();
@@ -405,8 +413,8 @@
         !state.prefs.enabled ||
         (!state.prefs.navigation && view?.prefs.navigation);
       if (changed) dispose();
-      if (listBar && state.prefs.originalsFirst !== view?.prefs.originalsFirst) {
-        listBar.type = state.prefs.originalsFirst ? 'original' : 'all';
+      if (listBar && state.prefs.startView !== view?.prefs.startView) {
+        listBar.type = state.prefs.startView;
       }
       if (!state.prefs.repositories && listBar) removeList();
       if (!state.prefs.pulls && pullBar) {

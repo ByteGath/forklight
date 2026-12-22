@@ -62,7 +62,7 @@ test('matches filters by type and pinned flag', () => {
     fork: false,
     parent: null,
     archived: false,
-    private: false,
+    visibility: 'public',
     language: 'JavaScript',
   };
   const combo = {
@@ -72,7 +72,7 @@ test('matches filters by type and pinned flag', () => {
     fork: true,
     parent: 'github-linguist/linguist',
     archived: true,
-    private: true,
+    visibility: 'private',
     language: 'Ruby',
   };
 
@@ -96,6 +96,25 @@ test('matches filters by type and pinned flag', () => {
   assert.equal(repos.matches(null, { type: 'all' }), false);
 });
 
+test('Public excludes forks and requires public visibility even with a search applied', () => {
+  const rows = [
+    { name: 'short film', visibility: 'public', fork: false },
+    { name: 'film library', visibility: 'public', fork: true },
+    { name: 'film draft', visibility: 'private', fork: false },
+    { name: 'film fork', visibility: 'private', fork: true },
+    { name: 'film tools', visibility: 'internal', fork: false },
+    { name: 'film unknown', fork: false },
+    { name: 'public', visibility: 'public', fork: true },
+  ];
+  const names = (type) => rows.filter((row) => repos.matches(row, { type, query: 'film' })).map((r) => r.name);
+  assert.deepEqual(names('original'), ['short film', 'film draft', 'film tools', 'film unknown']);
+  assert.deepEqual(names('fork'), ['film library', 'film fork']);
+  assert.deepEqual(names('public'), ['short film']);
+  assert.deepEqual(names('private'), ['film draft', 'film fork']);
+  assert.deepEqual(names('internal'), ['film tools']);
+  assert.equal(names('all').length, 6);
+});
+
 test('matches searches name, parent, slug, description, and language', () => {
   const row = {
     slug: 'octocat/linguist',
@@ -104,7 +123,7 @@ test('matches searches name, parent, slug, description, and language', () => {
     fork: true,
     parent: 'github-linguist/linguist',
     archived: false,
-    private: false,
+    visibility: 'public',
     language: 'Ruby',
   };
 

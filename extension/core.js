@@ -14,13 +14,21 @@
     navigation: true,
     identity: true,
     repositories: true,
-    originalsFirst: false,
+    startView: 'all',
     cards: true,
     pulls: true,
     skin: 'native',
     accent: 'mint',
   };
   const themes = ['native', 'oled', 'glass'];
+  const repoViews = [
+    ['all', 'All', null, 'Every repository on this page'],
+    ['public', 'Public', 'globe', 'Public repositories excluding forks'],
+    ['private', 'Private', 'lock', 'Private repositories, including private forks'],
+    ['fork', 'Forks', 'fork', 'All forks, including private forks'],
+    ['original', 'Originals', 'repo', 'All repositories that are not forks, including private projects'],
+  ];
+  const preferenceKeys = [...Object.keys(defaults), 'originalsFirst'];
   const filters = [
     ['open', 'Open', 'pr', 'is:open'],
     ['waiting', 'Awaiting review', 'clock', 'is:open draft:false review:none'],
@@ -87,6 +95,8 @@
       const value = raw[key];
       if (typeof defaults[key] === 'boolean' && typeof value === 'boolean') prefs[key] = value;
     }
+    if (repoViews.some(([key]) => key === raw.startView)) prefs.startView = raw.startView;
+    else if (raw.originalsFirst === true) prefs.startView = 'original';
     if (themes.includes(raw.skin)) prefs.skin = raw.skin;
     if (typeof raw.accent === 'string' && Object.hasOwn(accents, raw.accent)) prefs.accent = raw.accent;
     return prefs;
@@ -118,6 +128,8 @@
     host,
     accents,
     defaults,
+    preferenceKeys,
+    repoViews,
     themes,
     filters,
     login,
