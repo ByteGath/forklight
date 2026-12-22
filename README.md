@@ -2,7 +2,7 @@
 
 Pick out your own projects, see which repos are forks, and jump from a fork to its owner's pull requests in the original project. Pin a repo here without changing your public GitHub profile.
 
-![Two Resolve repositories on GitHub, one marked Fork with an Upstream PRs link and the other pinned](docs/repositories.png)
+![Forklight shows the upstream pull requests for a fork and marks PaneBloom as pinned](docs/repositories.png)
 
 ## Install from a folder
 
