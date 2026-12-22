@@ -25,7 +25,11 @@ Open the **Repositories** tab on a [GitHub profile](https://github.com/ByteGath?
 | Forks | Every fork, regardless of visibility |
 | Originals | All repositories that are not forks, including private ones |
 
-Search and counts apply to the current page. Forklight uses the visibility information GitHub displays. A repository with no recognized visibility stays out of **Public**. **Pinned**, **Archived** and **Internal** are separate filters below the toolbar. The last two appear when relevant.
+Search and counts apply to the current page. **Clear search** or **Esc** clears the text and keeps the selected view. **Show all** returns to every repository on the page, including private ones.
+
+Paging or sorting within the same profile keeps your filter when GitHub updates the list in place. Changing accounts, moving to another profile or refreshing the browser uses your **Start on** setting.
+
+Forklight uses the visibility information GitHub displays. A repository with no recognized visibility stays out of **Public**. **Pinned**, **Archived** and **Internal** are separate filters below the toolbar. The last two appear when relevant.
 
 To open directly to Public, choose **Settings → Start on → Public**. Existing **Start on Originals** preferences carry over. These filters only change the list on your screen. They do not change who can access a repository.
 
@@ -68,7 +72,7 @@ npm run test:browser
 If you already have Chrome for Testing or Chromium, set `FORKLIGHT_BROWSER` to its executable path and skip the browser download.
 
 - `node scripts/preview.cjs` builds a standalone demo at `dist/Preview.html` with fictional repositories. Choose **Show PR inbox** to try the cards. Clicking a link shows its destination inside the demo. Reload to reset pins and settings.
-- `python scripts/package.py` builds `dist/forklight-0.2.2.zip` from an explicit file list using Python 3.10 or newer. The ZIP contains the extension and license only.
+- `python scripts/package.py` builds `dist/forklight-0.2.3.zip` from an explicit file list using Python 3.10 or newer. The ZIP contains the extension and license only.
 
 ## Contributing
 

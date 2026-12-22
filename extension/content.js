@@ -7,6 +7,7 @@
   const html = document.documentElement;
   const scheme = matchMedia('(prefers-color-scheme: dark)');
   const pageContext = () => F.context(document, new URL(location.href));
+  const pageAddress = () => location.href.split('#', 1)[0];
   const isDark = () => {
     const mode = html.dataset.colorMode;
     const dark = mode === 'dark' || (mode !== 'light' && scheme.matches);
@@ -24,6 +25,7 @@
     timer,
     revision = 0;
   let storageDirty = true;
+  let pageFilter = null;
   const mounts = new Set();
   const board = globalThis.ForklightInbox;
   const watchInbox = board.observe(schedule);
@@ -181,6 +183,22 @@
     ['internal', 'Internal', 'building'],
   ];
 
+  // Keep the selected view while GitHub pages through the same profile.
+  // Search text belongs to one page and never goes into extension storage.
+  function listScope(address) {
+    if (!address) return '';
+    const url = new URL(address);
+    const path = url.pathname.replace(/\/$/, '').toLowerCase();
+    if (/^\/orgs\/[^/]+\/repositories$/.test(path)) return path;
+    return /^\/[^/]+$/.test(path) && url.searchParams.get('tab') === 'repositories' ? path : '';
+  }
+
+  function selectView(type) {
+    pageFilter = type;
+    listBar.type = type;
+    filterRows();
+  }
+
   function createRepoBar(container, previous) {
     const { host, box } = create('repo-bar');
     const tabs = el('div', { class: 'tabs', role: 'group', 'aria-label': 'Repository filters' });
@@ -192,7 +210,14 @@
       autocomplete: 'off',
       spellcheck: 'false',
       input: filterRows,
-      keydown: (e) => e.stopPropagation(),
+      keydown: (e) => {
+        e.stopPropagation();
+        if (e.key === 'Escape' && search.value) {
+          e.preventDefault();
+          search.value = '';
+          filterRows();
+        }
+      },
     });
     const summary = el('span', { class: 'summary', 'aria-live': 'polite' });
     const reset = el(
@@ -200,15 +225,17 @@
       {
         type: 'button',
         class: 'reset',
-        title: 'Clear search and show all repositories on this page',
-        click: () => {
-          search.value = '';
-          listBar.type = 'all';
-          filterRows();
+        click: (event) => {
+          if (search.value) {
+            search.value = '';
+            filterRows();
+          } else if (event.detail < 2) {
+            // Ignore the second click if Clear search just became Show all.
+            selectView('all');
+          }
           search.focus();
         },
-      },
-      'Clear'
+      }
     );
     const options = new Map();
     function addFilter(parent, [type, text, glyph, title]) {
@@ -218,10 +245,7 @@
           class: 'tab',
           type: 'button',
           title,
-          click: () => {
-            listBar.type = type;
-            filterRows();
-          },
+          click: () => selectView(type),
         },
         glyph ? icon(glyph, 15) : null,
         text,
@@ -247,7 +271,7 @@
       reset,
       options,
       rows: [],
-      type: previous?.type ?? view.prefs.startView,
+      type: previous?.type ?? pageFilter ?? view.prefs.startView,
     };
   }
 
@@ -281,7 +305,9 @@
     const scope = type === 'public' ? 'Excludes forks' : type === 'original' ? 'All non-forks' : '';
     const total = count ? count + ' of ' + rows.length + ' on this page' : 'No matches on this page';
     summary.textContent = scope ? total + ' · ' + scope : total;
-    reset.hidden = type === 'all' && !query;
+    reset.hidden = type === 'all' && !search.value;
+    reset.textContent = search.value ? 'Clear search' : 'Show all';
+    reset.title = search.value ? 'Clear the search text (Esc)' : 'Include private repositories and forks';
   }
 
   function removeList() {
@@ -424,8 +450,9 @@
   async function refresh() {
     const request = ++revision;
     const where = pageContext();
-    const url = location.href;
+    const url = pageAddress();
     if (!where.active) {
+      pageFilter = null;
       dispose();
       view = null;
       previousURL = url;
@@ -436,13 +463,19 @@
         !storageDirty && view?.where.account === where.account
           ? { prefs: view.prefs, pins: view.pins }
           : await F.state(where.account);
-      if (request !== revision || url !== location.href) return;
+      if (request !== revision || url !== pageAddress()) return;
       const changed =
         previousURL !== url ||
         where.account !== view?.where.account ||
         where.repository !== view?.where.repository ||
         !state.prefs.enabled ||
         (!state.prefs.navigation && view?.prefs.navigation);
+      if (pageFilter && (
+        !state.prefs.enabled || !state.prefs.repositories ||
+        state.prefs.startView !== view?.prefs.startView ||
+        where.account !== view?.where.account ||
+        (url !== previousURL && (!listScope(url) || listScope(url) !== listScope(previousURL)))
+      )) pageFilter = null;
       if (changed) dispose();
       if (listBar && state.prefs.startView !== view?.prefs.startView) {
         listBar.type = state.prefs.startView;
@@ -496,6 +529,8 @@
   for (const event of ['turbo:load', 'turbo:render', 'turbo:frame-load', 'pjax:end'])
     document.addEventListener(event, schedule);
   window.addEventListener('popstate', schedule);
+  // pushState and replaceState may sort the same rows without a Turbo render.
+  window.navigation?.addEventListener('currententrychange', schedule);
   window.addEventListener('pageshow', () => {
     storageDirty = true;
     schedule();

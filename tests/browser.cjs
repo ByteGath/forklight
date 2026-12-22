@@ -260,26 +260,65 @@ test('unpacked extension on GitHub pages', { timeout: 85000 }, async (t) => {
     await group('Private').click();
     await names(['vault']);
     await selected('Private');
+    const search = bar.getByRole('searchbox');
+    const clearSearch = bar.getByRole('button', { name: /^Clear/ });
+    const showAll = bar.getByRole('button', { name: 'Show all', exact: true });
+    const assertFocused = async (locator) =>
+      assert.ok(await locator.evaluate((el) => el.matches(':focus') && el.getRootNode().activeElement === el));
     await group('Archived').click();
     await names(['vault']);
     await selected('Archived');
-    await bar.getByRole('searchbox').fill('nothing matches');
+    await search.fill('nothing matches');
     await names([]);
-    await bar.getByRole('button', { name: 'Clear' }).click();
+    await clearSearch.click();
+    assert.equal(await search.inputValue(), '');
+    await assertFocused(search);
+    await names(['vault']);
+    await selected('Archived');
+    await showAll.click();
     await names(['cinema', 'atlas', 'vault']);
     await selected('All');
-    await bar.getByRole('searchbox').fill('python cinema');
+    await search.fill('python cinema');
     await names(['cinema']);
     await totals({ All: 1, Originals: 1, Forks: 0, Public: 1, Pinned: 0, Private: 0, Archived: 0 });
-    await bar.getByRole('button', { name: 'Clear' }).click();
+    await clearSearch.click();
+    assert.equal(await search.inputValue(), '');
+    await assertFocused(search);
     await names(['cinema', 'atlas', 'vault']);
+    await selected('All');
     await group('Public').click();
-    await bar.getByRole('searchbox').fill('vault');
+    await search.fill('vault');
     await names([]);
     await totals({ All: 1, Originals: 1, Forks: 0, Public: 0, Pinned: 0, Private: 1, Archived: 1 });
+    await clearSearch.click();
+    assert.equal(await search.inputValue(), '');
+    await assertFocused(search);
+    await names(['cinema']);
+    await selected('Public');
+    // Keep counts unchanged so the second click lands on Show all.
+    await search.fill('cinema');
+    await clearSearch.dblclick();
+    await assertFocused(search);
+    await selected('Public');
+    await names(['cinema']);
+    await search.fill('vault');
+    await names([]);
+    await search.press('Escape');
+    assert.equal(await search.inputValue(), '');
+    await assertFocused(search);
+    await names(['cinema']);
+    await selected('Public');
+    await search.fill('vault');
     await group('Private').click();
+    assert.equal(await search.inputValue(), 'vault');
     await names(['vault']);
-    await bar.getByRole('button', { name: 'Clear' }).click();
+    await selected('Private');
+    await clearSearch.click();
+    assert.equal(await search.inputValue(), '');
+    await assertFocused(search);
+    await names(['vault']);
+    await selected('Private');
+    await showAll.click();
     await names(['cinema', 'atlas', 'vault']);
     await selected('All');
   });
@@ -354,6 +393,87 @@ test('unpacked extension on GitHub pages', { timeout: 85000 }, async (t) => {
     await page.goto(profile);
   });
 
+  await t.test('preserves Public on same-profile paging and resets on profile or login change', async () => {
+    await page.goto(profile);
+    const search = bar.getByRole('searchbox');
+    await group('Public').click();
+    await names(['cinema']);
+    await selected('Public');
+    await search.fill('vault');
+    await names([]);
+
+    await page.evaluate(() => {
+      document.dispatchEvent(new Event('turbo:before-cache'));
+      history.pushState(null, '', '/river?tab=repositories&page=2');
+      document.dispatchEvent(new Event('turbo:load'));
+    });
+    await settle();
+    await selected('Public');
+    assert.equal(await search.inputValue(), '');
+    await names(['cinema']);
+
+    await search.fill('temp-repo-filter-query');
+    await showPopup();
+    const stored = await popup.evaluate(() => chrome.storage.local.get(null));
+    assert.equal(stored.startView, undefined);
+    assert.ok(!JSON.stringify(stored).includes('temp-repo-filter-query'));
+
+    await page.evaluate(() => {
+      history.pushState(null, '', '/brook?tab=repositories');
+      document.dispatchEvent(new Event('turbo:load'));
+    });
+    await settle();
+    await selected('All');
+    assert.equal(await search.inputValue(), '');
+    await names(['cinema', 'atlas', 'vault']);
+
+    await group('Public').click();
+    await search.fill('vault');
+    await names([]);
+    await page.evaluate(() => {
+      document.querySelector('meta[name="user-login"]').content = 'brook';
+    });
+    await trigger.getByText('@brook').waitFor();
+    await selected('All');
+    assert.equal(await search.inputValue(), '');
+    await names(['cinema', 'atlas', 'vault']);
+
+    await page.goto(profile);
+    await showPopup();
+    await popup.getByRole('button', { name: 'Settings' }).click();
+    await popup.getByRole('combobox', { name: 'Start on' }).selectOption('original');
+    await names(['cinema', 'vault']);
+    await selected('Originals');
+
+    await group('Public').click();
+    await search.fill('vault');
+    await names([]);
+    await page.evaluate(() => {
+      history.pushState(null, '', '/brook?tab=repositories');
+      document.dispatchEvent(new Event('turbo:load'));
+    });
+    await settle();
+    await selected('Originals');
+    assert.equal(await search.inputValue(), '');
+    await names(['cinema', 'vault']);
+
+    await group('Public').click();
+    await search.fill('vault');
+    await names([]);
+    await page.evaluate(() => {
+      document.querySelector('meta[name="user-login"]').content = 'brook';
+    });
+    await trigger.getByText('@brook').waitFor();
+    await selected('Originals');
+    assert.equal(await search.inputValue(), '');
+    await names(['cinema', 'vault']);
+
+    await popup.getByRole('button', { name: 'Reset settings' }).click();
+    await names(['cinema', 'atlas', 'vault']);
+    await selected('All');
+    await page.goto(profile);
+  });
+
   await t.test('settings propagate and disabling restores the original page', async () => {
     await showPopup();
     await popup.getByRole('button', { name: 'Settings' }).click();
@@ -409,6 +529,28 @@ test('unpacked extension on GitHub pages', { timeout: 85000 }, async (t) => {
     await names([]);
     await selected('Originals');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 372);
+  });
+
+  await t.test('keeps the view when an organization sorts in place', async () => {
+    await page.goto(here + '/orgs/world/repositories');
+    await group('Forks').click();
+    const search = bar.getByRole('searchbox');
+    await search.fill('absent');
+    await names([]);
+    await settle();
+    await page.evaluate(() => history.replaceState(null, '', '?sort=updated'));
+    await names(['patch']);
+    assert.equal(await search.inputValue(), '');
+    await selected('Forks');
+    await search.fill('patch');
+    await page.evaluate(() => history.pushState(null, '', '#repositories'));
+    await settle();
+    assert.equal(await search.inputValue(), 'patch');
+    await selected('Forks');
+    await page.evaluate(() => history.pushState(null, '', '/orgs/another/repositories'));
+    await settle();
+    await selected('All');
+    assert.equal(await search.inputValue(), '');
   });
 
   await t.test('rechecks organization metadata without a navigation', async () => {
@@ -497,16 +639,30 @@ test('unpacked extension on GitHub pages', { timeout: 85000 }, async (t) => {
     await selected('Private');
     await group('Internal').click();
     await names(['internal-tool']);
+    const search = bar.getByRole('searchbox');
+    const assertFocused = async (locator) =>
+      assert.ok(await locator.evaluate((el) => el.matches(':focus') && el.getRootNode().activeElement === el));
     await group('All').click();
     await names(allMixed);
-    await bar.getByRole('searchbox').fill('public');
+    await search.fill('public');
     await names(['badge-public', 'decoy-repo']);
     await totals({ All: 2, Originals: 2, Forks: 0, Public: 1, Private: 0, Pinned: 0 });
     await group('Public').click();
     await names(['badge-public']);
+    await bar.getByRole('button', { name: /^Clear/ }).click();
+    assert.equal(await search.inputValue(), '');
+    await assertFocused(search);
+    await names(['badge-public']);
+    await selected('Public');
+    await search.fill('public');
     await group('Originals').click();
     await names(['badge-public', 'decoy-repo']);
-    await bar.getByRole('button', { name: 'Clear' }).click();
+    await bar.getByRole('button', { name: /^Clear/ }).click();
+    assert.equal(await search.inputValue(), '');
+    await assertFocused(search);
+    await names(allMixed.slice(1));
+    await selected('Originals');
+    await bar.getByRole('button', { name: 'Show all', exact: true }).click();
     await names(allMixed);
     await selected('All');
     await page.getByRole('button', { name: 'Pin river/secret-fork' }).click();
