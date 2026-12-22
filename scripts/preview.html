@@ -2,9 +2,8 @@
 <html lang="en" data-color-mode="dark" data-dark-theme="dark">
 <head>
   <meta charset="utf-8">
-  <base target="_blank">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="user-login" content="ByteGath">
+  <meta name="user-login" content="moss-demo">
   <title>Forklight · Local preview</title>
   <style>
     *{box-sizing:border-box}
@@ -26,8 +25,10 @@
     #demo .sub{font-size:12px;color:#a2b0c3;display:block;margin-bottom:5px;}
     #demo .sub a{color:#b8c7d3;text-decoration:underline;}
     #demo .meta{font-size:12px;display:flex;gap:14px;color:#aab6c7}
-    #demo .lang:before{content:"";display:inline-block;border-radius:100%;width:10px;height:10px;background:#448cc5;margin-right:5px}
-    #demo .javascript:before{background:#f1e05a}
+    #demo .lang:before{content:"";display:inline-block;border-radius:100%;width:10px;height:10px;background:#3572a5;margin-right:5px}
+    #demo .typescript:before{background:#3178c6}
+    #demo .rust:before{background:#dea584}
+    #demo #hint{overflow-wrap:anywhere}
     #demo footer{margin-top:20px;display:flex;gap:12px;justify-content:space-between;color:#98a7bb;font-size:12px;align-items:center;}
     #demo footer button {padding:5px 9px;font:inherit;border:1px solid #445064;border-radius:7px;color:#edf2f6;background:#19222e;cursor:pointer;}
     @media (max-width:620px){#demo{padding:12px;}#demo .demo-label span{display:block;margin:0}#demo h1{font-size:21px;}}
@@ -41,23 +42,28 @@
       <nav class="AppHeader-globalBar-end"></nav>
     </header>
     <h1>Repositories</h1>
-    <p>Try Forks, pin a project or open the menu at the top right. Changes last until you reload.</p>
+    <p id="hint" role="status">Try the filters, pin a project or open the drawer. These repositories are fictional.</p>
     <div id="user-repositories-list">
       <ul>
-        <li itemprop="owns" class="public fork">
-          <h3><a href="/ByteGath/davinci-resolve-mcp" itemprop="name codeRepository">davinci-resolve-mcp</a> <span class="Label">Public</span></h3>
-          <span class="sub">Forked from <a href="/samuelgursky/davinci-resolve-mcp">samuelgursky/davinci-resolve-mcp</a></span>
-          <p itemprop="description">MCP server integration for DaVinci Resolve Studio</p>
-          <div class="meta"><span itemprop="programmingLanguage" class="lang">Python</span><span>MIT License</span></div>
-        </li>
         <li itemprop="owns" class="public source">
-          <h3><a href="/ByteGath/PaneBloom" itemprop="name codeRepository">PaneBloom</a> <span class="Label">Public</span></h3>
-          <p itemprop="description">Build and preview a control panel offline, then export HTML, React, WPF or Avalonia.</p>
-          <div class="meta"><span itemprop="programmingLanguage" class="lang javascript">JavaScript</span><span>MIT License</span></div>
+          <h3><a href="/moss-demo/orbit-watch" itemprop="name codeRepository">orbit-watch</a> <span class="Label">Public</span></h3>
+          <p itemprop="description">Find out when satellites will pass over your city tonight.</p>
+          <div class="meta"><span itemprop="programmingLanguage" class="lang typescript">TypeScript</span><span>MIT License</span></div>
+        </li>
+        <li itemprop="owns" class="public fork">
+          <h3><a href="/moss-demo/trail-tiles" itemprop="name codeRepository">trail-tiles</a> <span class="Label">Public</span></h3>
+          <span class="sub">Forked from <a href="/firgrove-demo/trail-tiles">firgrove-demo/trail-tiles</a></span>
+          <p itemprop="description">Pack hiking maps into tiles for offline use.</p>
+          <div class="meta"><span itemprop="programmingLanguage" class="lang rust">Rust</span><span>Apache-2.0</span></div>
+        </li>
+        <li itemprop="owns" class="private source">
+          <h3><a href="/moss-demo/tape-shelf" itemprop="name codeRepository">tape-shelf</a> <span class="Label">Private</span></h3>
+          <p itemprop="description">Catalog mixtapes by artist, year and track list.</p>
+          <div class="meta"><span itemprop="programmingLanguage" class="lang">Python</span></div>
         </li>
       </ul>
     </div>
-    <footer><span>Sample view · GitHub links open in a new tab</span><button id="reload">Reset demo</button></footer>
+    <footer><span>Links stay in this preview. Reload to reset your changes.</span><button id="reload">Reset demo</button></footer>
   </main>
   <script>
     (() => {
@@ -76,19 +82,28 @@
         }
       };
       document.getElementById('reload').addEventListener('click',()=>location.reload());
-      document.addEventListener('click',event=>{
-        const link = event.composedPath().find(node=>node instanceof HTMLAnchorElement);
+      function previewLink(event) {
+        const link = event.composedPath().find(node => node instanceof HTMLAnchorElement);
         if (!link) return;
-        const url = new URL(link.getAttribute('href'),'https://github.com/');
-        if (url.origin === 'https://github.com') {
-          link.href=url.href;
-          link.target='_blank';
-          link.rel='noopener noreferrer';
+        event.preventDefault();
+        const url = new URL(link.getAttribute('href'), 'https://github.com/');
+        document.getElementById('hint').textContent = 'Demo link · ' + url.host + url.pathname + url.search;
+      }
+      function keepLinksLocal(root) {
+        for (const type of ['click', 'auxclick', 'contextmenu', 'dragstart']) {
+          root.addEventListener(type, previewLink, true);
         }
-      },true);
+      }
+      keepLinksLocal(document);
       ((chrome, location) => {
         /* EXTENSION */
-      })(mock,new URL('https://github.com/ByteGath?tab=repositories'));
+      })(mock,new URL('https://github.com/moss-demo?tab=repositories'));
+      // The drawer's links are inside a closed shadow root.
+      const panel = globalThis.ForklightPanel;
+      globalThis.ForklightPanel = (box, options) => {
+        keepLinksLocal(box);
+        return panel(box, options);
+      };
     })();
   </script>
 </body>

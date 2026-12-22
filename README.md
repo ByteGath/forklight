@@ -2,7 +2,7 @@
 
 See your public projects without mixing in forks or private work. Pin repositories in your browser and jump from a fork to its owner's pull requests in the original project.
 
-![Forklight shows the upstream pull requests for a fork and marks PaneBloom as pinned](docs/repositories.png)
+![Forklight with three fictional repositories. Orbit-watch is pinned, trail-tiles is a fork, and tape-shelf is private.](docs/repositories.png)
 
 ## Install from a folder
 
@@ -54,7 +54,7 @@ npm run test:browser
 
 If you already have Chrome for Testing or Chromium, set `FORKLIGHT_BROWSER` to its executable path and skip the browser download.
 
-- `node scripts/preview.cjs` builds a standalone demo at `dist/Preview.html` using the same UI scripts and in-memory settings.
+- `node scripts/preview.cjs` builds a standalone demo at `dist/Preview.html` with fictional repositories. Click a link to see its destination without leaving the demo. Reload to reset pins and settings.
 - `python scripts/package.py` builds `dist/forklight-0.2.0.zip` from an explicit file list using Python 3.10 or newer. The ZIP contains the extension and license only.
 
 ## Contributing
