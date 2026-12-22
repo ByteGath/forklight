@@ -25,6 +25,8 @@
     revision = 0;
   let storageDirty = true;
   const mounts = new Set();
+  const board = globalThis.ForklightInbox;
+  const watchInbox = board.observe(schedule);
 
   function paint(box) {
     appearance(box, view.prefs, view.prefs.skin === 'oled' || view.dark);
@@ -35,6 +37,7 @@
   }
 
   function dispose() {
+    watchInbox(null);
     inbox?.destroy();
     inbox = null;
     listBar?.visibility.disconnect();
@@ -328,8 +331,10 @@
 
   function updatePulls() {
     const { repository, account } = view.where;
-    const board = globalThis.ForklightInbox;
-    const data = account && !repository && board.read(document, new URL(location.href));
+    const url = new URL(location.href);
+    const main = account && !repository ? board.container(document, url) : null;
+    watchInbox(main);
+    const data = main && board.read(main, url);
     if (data) {
       pullBar?.host.remove();
       pullBar = null;
@@ -338,7 +343,7 @@
           chrome.storage.local.set({ inboxCards }).catch(() => {
             console.warn('Forklight could not remember the Inbox view.');
           });
-        }, schedule);
+        });
       }
       paint(inbox.box);
       inbox.update(data, view.prefs.inboxCards);
@@ -405,8 +410,9 @@
     )
       updateRepos();
     if (prefs.pulls) updatePulls();
-    else if (inbox) {
-      inbox.destroy();
+    else {
+      watchInbox(null);
+      inbox?.destroy();
       inbox = null;
     }
     if (drawer?.dialog.open && drawer.view !== view) {
@@ -460,8 +466,12 @@
   }
 
   function schedule() {
-    clearTimeout(timer);
-    timer = setTimeout(refresh, 100);
+    // Continuous page activity must not postpone a pending update indefinitely.
+    if (timer) return;
+    timer = setTimeout(() => {
+      timer = null;
+      refresh();
+    }, 100);
   }
 
   const observer = new MutationObserver((records) => {

@@ -50,6 +50,7 @@ const inboxGroups =
   '<h2 id="inbox-needs-action"><button type="button" aria-expanded="true">Needs action <span>1</span></button></h2>' +
   '<ul><li><h3><a href="/river/atlas/pull/12">Fix tile cache eviction</a></h3>' +
   '<div class="meta"><span>river/atlas</span><span>Changes requested</span><span>2/3 checks passing</span>' +
+  '<a data-hovercard-type="user" href="/river"><span aria-hidden="true"></span></a><a class="author" href="/river">River</a>' +
   '<a href="/river/atlas/pull/12#issuecomment-101">2 comments</a>' +
   '<a href="/river/atlas/pull/12#comments">Comments</a></div></li></ul></section>' +
   '<section aria-labelledby="inbox-waiting">' +
@@ -75,6 +76,21 @@ const inboxGroups =
 const inboxPage =
   '<header><h1>Inbox</h1><button id="inbox-repo-filter" type="button">Repository: All</button></header>' +
   inboxGroups;
+const deferredInbox = (mode) =>
+  '<header><h1>Inbox</h1><button id="inbox-repo-filter" type="button">Repository: All</button></header>' +
+  '<div data-hpc id="inbox-groups">' +
+  '<section aria-labelledby="inbox-needs-action">' +
+  '<h2 id="inbox-needs-action"><button type="button" aria-expanded="true">Needs action <span>1</span></button></h2>' +
+  '<ul>' +
+  '<li hidden><h3><a href="/river/atlas/pull/21">Hidden placeholder pull</a></h3></li>' +
+  '<li><h3>' +
+  (mode === 'href'
+    ? '<a href="/world/patch/issues/23">Normalize deferred route</a>'
+    : '<a href="/river/cinema/pull/22"> </a>') +
+  '</h3><div class="meta"><span>' +
+  (mode === 'href' ? 'world/patch' : 'river/cinema') +
+  '</span><span>Review required</span><span>1/1 checks passing</span></div></li>' +
+  '</ul></section></div>';
 const forkMeta =
   '<meta name="octolytics-dimension-repository_nwo" content="river/atlas">' +
   '<meta name="octolytics-dimension-repository_is_fork" content="true">' +
@@ -91,7 +107,11 @@ const fixture = (url) => {
         : classic;
   const body =
     pathname === '/pulls' || pathname === '/pulls/inbox'
-      ? inboxPage
+      ? parsed.searchParams.get('fixture') === 'inbox-text'
+        ? deferredInbox('text')
+        : parsed.searchParams.get('fixture') === 'inbox-href'
+          ? deferredInbox('href')
+          : inboxPage
       : pathname.endsWith('/pulls')
         ? pulls
         : pathname === '/river/atlas'
@@ -147,6 +167,25 @@ test('unpacked extension on GitHub pages', { timeout: 85000 }, async (t) => {
   });
   const bar = page.locator('[data-forklight="repo-bar"]');
   const trigger = page.locator('[data-forklight="launcher"] button');
+  const inbox = page.locator('[data-forklight="inbox"]');
+  const allInbox = [
+    '/river/atlas/pull/12',
+    '/river/cinema/pull/18',
+    '/world/patch/pull/7',
+    '/river/atlas/pull/15',
+  ];
+  const inboxCards = async (want) =>
+    page.waitForFunction((expected) => {
+      const host = document.querySelector('[data-forklight="inbox"]');
+      if (host && getComputedStyle(host).visibility === 'hidden') return false;
+      const got = [...(host?.shadowRoot?.querySelectorAll('[data-fl-card]') || [])]
+        .filter((el) => !el.hidden && !el.closest('[hidden]') && el.getClientRects().length > 0)
+        .map((el) => {
+          const href = el.querySelector('a[href]')?.getAttribute('href') || '';
+          return href ? new URL(href, location.origin).pathname : '';
+        });
+      return got.length === expected.length && expected.every((p) => got.includes(p));
+    }, want);
   const count = async (n) =>
     page.waitForFunction(
       (v) => document.querySelectorAll('li[data-fl-row]:not([data-fl-hidden])').length === v,
@@ -506,25 +545,6 @@ test('unpacked extension on GitHub pages', { timeout: 85000 }, async (t) => {
   });
 
   await t.test('renders personal PR inbox as grouped cards with safe controls', async () => {
-    const inbox = page.locator('[data-forklight="inbox"]');
-    const allInbox = [
-      '/river/atlas/pull/12',
-      '/river/cinema/pull/18',
-      '/world/patch/pull/7',
-      '/river/atlas/pull/15',
-    ];
-    const inboxCards = async (want) =>
-      page.waitForFunction((expected) => {
-        const host = document.querySelector('[data-forklight="inbox"]');
-        const got = [...(host?.shadowRoot?.querySelectorAll('[data-fl-card]') || [])]
-          .filter((el) => !el.hidden && !el.closest('[hidden]') && el.getClientRects().length > 0)
-          .map((el) => {
-            const href = el.querySelector('a[href]')?.getAttribute('href') || '';
-            return href ? new URL(href, location.origin).pathname : '';
-          });
-        return got.length === expected.length && expected.every((p) => got.includes(p));
-      }, want);
-
     await page.setViewportSize({ width: 1220, height: 840 });
     await page.goto(here + '/pulls/inbox');
     await inbox.waitFor({ state: 'visible' });
@@ -579,6 +599,21 @@ test('unpacked extension on GitHub pages', { timeout: 85000 }, async (t) => {
     await inboxCards(['/river/atlas/pull/12']);
     await search.fill('world/patch');
     await inboxCards(['/world/patch/pull/7']);
+    await search.fill('river/atlas#12');
+    await inboxCards(['/river/atlas/pull/12']);
+    await search.fill('@river');
+    await inboxCards(['/river/atlas/pull/12']);
+    await search.fill('https://github.com/river/atlas/pull/15#discussion_r7');
+    await inboxCards(['/river/atlas/pull/15']);
+    await inbox.getByRole('button', { name: 'Clear filters' }).click();
+    await inboxCards(allInbox);
+    await inbox.getByRole('button', { name: /^Waiting/ }).click();
+    await search.fill('#18');
+    await inboxCards(['/river/cinema/pull/18']);
+    await search.press('Escape');
+    await inboxCards(allInbox);
+    assert.equal(await search.inputValue(), '');
+    assert.ok(await search.evaluate((el) => el.matches(':focus')));
     await search.fill('no-such-pr');
     await inboxCards([]);
     await search.fill('');
@@ -712,6 +747,128 @@ test('unpacked extension on GitHub pages', { timeout: 85000 }, async (t) => {
     await settle();
     assert.equal(await inbox.count(), 0);
     assert.equal(await page.locator('#inbox-groups li:visible').count(), 4);
+  });
+
+  await t.test('recovers after GitHub hides and restores every Inbox row', async () => {
+    await page.goto(here + '/pulls/inbox');
+    await inboxCards(allInbox);
+    const toggleRows = (hidden) => page.locator('#inbox-groups li').evaluateAll((rows, value) => {
+      for (const row of rows) row.hidden = value;
+    }, hidden);
+    await toggleRows(true);
+    await inboxCards([]);
+    assert.ok(await page.locator('#inbox-repo-filter').isVisible());
+    await toggleRows(false);
+    await inboxCards(allInbox);
+    assert.equal(await inbox.count(), 1);
+    assert.equal(await page.locator('#inbox-groups li:visible').count(), 0);
+    const row = page.locator('#inbox-waiting + ul li').first();
+    await row.evaluate((el) => {
+      el.querySelector('h3').style.display = 'inline';
+      el.style.display = 'none';
+    });
+    await inboxCards(allInbox.filter((ref) => !ref.endsWith('/18')));
+    await row.evaluate((el) => { el.style.display = ''; });
+    await inboxCards(allInbox);
+    await page.locator('#inbox-needs-action').evaluate((heading) => {
+      const style = document.createElement('style');
+      style.textContent = '.d-none{display:none!important}';
+      document.head.append(style);
+      heading.closest('section').classList.add('d-none');
+    });
+    await inboxCards(allInbox.slice(1));
+    await page.locator('#inbox-needs-action').evaluate((heading) => {
+      heading.closest('section').classList.remove('d-none');
+    });
+    await inboxCards(allInbox);
+  });
+
+  await t.test('waits for the Inbox heading on the shared dashboard route', async () => {
+    await page.goto(here + '/pulls');
+    await inboxCards(allInbox);
+    const heading = page.locator('main h1');
+    await heading.evaluate((el) => { el.firstChild.data = 'Saved view'; });
+    await inbox.waitFor({ state: 'detached' });
+    await heading.evaluate((el) => { el.firstChild.data = 'Inbox'; });
+    await inboxCards(allInbox);
+  });
+
+  await t.test('does not combine adjacent sections headed by plain buttons', async () => {
+    await page.goto(here + '/pulls/inbox');
+    await inboxCards(allInbox);
+    await page.locator('#inbox-groups').evaluate((root) => {
+      root.innerHTML = '<section>' +
+        '<button>Needs action 1</button><ul><li><a href="/river/atlas/pull/72">Repair index</a></li></ul>' +
+        '<button>Ready to merge 1</button><ul><li><a href="/river/atlas/pull/73">Update notes</a></li></ul>' +
+        '</section>';
+    });
+    await inboxCards(['/river/atlas/pull/72', '/river/atlas/pull/73']);
+    await inbox.getByRole('button', { name: /^Ready/ }).click();
+    await inboxCards(['/river/atlas/pull/73']);
+  });
+
+  await t.test('recognizes an initially empty Inbox filled without adding elements', async () => {
+    for (const mode of ['text', 'href']) {
+      await page.goto(here + '/pulls/inbox?fixture=inbox-' + mode);
+      await trigger.waitFor();
+      await settle();
+      await inboxCards([]);
+      const link = page.locator('#inbox-groups li:not([hidden]) h3 a');
+      assert.ok(await page.locator('#inbox-groups li:not([hidden])').isVisible());
+      const href = mode === 'text' ? '/river/cinema/pull/22' : '/world/patch/pull/23';
+      await link.evaluate((el, { mode, href }) => {
+        if (mode === 'text') el.firstChild.data = 'Restore deferred preview';
+        else el.setAttribute('href', href);
+      }, { mode, href });
+      await inboxCards([href]);
+      assert.equal(await inbox.count(), 1);
+      assert.equal(await page.locator('#inbox-groups li:visible').count(), 0);
+      assert.equal(await inbox.getByRole('searchbox').inputValue(), '');
+    }
+  });
+
+  await t.test('keeps the focused PR or search field while the Inbox changes', async () => {
+    await page.goto(here + '/pulls/inbox');
+    await inboxCards(allInbox);
+    const title = inbox.getByRole('link', { name: 'Fix tile cache eviction' });
+    const assertFocused = async (locator) =>
+      assert.ok(await locator.evaluate((el) => el.matches(':focus') && el.getRootNode().activeElement === el));
+    await title.focus();
+    await page.locator('#inbox-needs-action + ul li .meta span:nth-child(3)').evaluate((el) => {
+      el.firstChild.data = '3/4 checks passing';
+    });
+    await inbox.getByText('3/4').waitFor();
+    await assertFocused(title);
+    await page.locator('#inbox-waiting + ul li').first().evaluate((el) => {
+      el.querySelector('h3 a').firstChild.data = 'Add frame step shortcut';
+      el.querySelector('.meta span:nth-child(2)').firstChild.data = 'Awaiting approval';
+    });
+    await inbox.getByRole('link', { name: 'Add frame step shortcut' }).waitFor();
+    await inbox.getByText('Awaiting approval').waitFor();
+    await assertFocused(title);
+    const waiting = inbox.getByRole('link', { name: 'Add frame step shortcut' });
+    const lead = page.locator('#inbox-needs-action + ul li');
+    await waiting.focus();
+    await lead.evaluate((el) => { el.hidden = true; });
+    await inboxCards(allInbox.slice(1));
+    await assertFocused(waiting);
+    const search = inbox.getByRole('searchbox', { name: 'Filter pull requests' });
+    await search.fill('route');
+    await lead.evaluate((el) => {
+      el.hidden = false;
+      el.querySelector('.meta span:nth-child(3)').firstChild.data = '2/4 checks passing';
+    });
+    await page.locator('section[aria-labelledby="inbox-needs-action"]').waitFor({ state: 'hidden' });
+    await assertFocused(search);
+    await inboxCards(['/world/patch/pull/7']);
+    await page.locator('#inbox-waiting + ul li').nth(1).evaluate((el) => {
+      el.querySelector('h3 a').firstChild.data = 'Normalize route cache headers';
+      el.querySelector('.meta span:nth-child(3)').firstChild.data = '1/1 checks passing';
+    });
+    await inbox.getByRole('link', { name: 'Normalize route cache headers' }).waitFor();
+    await inbox.getByText('1/1').waitFor();
+    await assertFocused(search);
+    assert.equal(await search.inputValue(), 'route');
   });
 
   await t.test('does not activate on login pages or unrelated sites', async () => {

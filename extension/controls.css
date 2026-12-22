@@ -379,6 +379,14 @@ body {
   font-size: 13px;
   white-space: nowrap;
 }
+.inbox .inbox-clear {
+  min-width: 32px;
+  height: 32px;
+  padding-inline: 8px;
+  color: var(--fl-accent);
+  font-size: 12px;
+  white-space: nowrap;
+}
 .inbox-tabs {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -518,6 +526,7 @@ body {
   .inbox-grid { gap: 8px; }
 }
 @container (max-width: 480px) {
+  .inbox .inbox-clear span { display: none; }
   .inbox .inbox-filter { flex-direction: column; justify-content: center; padding: 9px 2px; }
   .inbox-count { margin: 0; }
   .inbox .inbox-filter svg { display: none; }

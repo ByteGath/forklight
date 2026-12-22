@@ -45,6 +45,26 @@
     }
   }
 
+  function matchQuery(query) {
+    const terms = clean(query).toLowerCase().split(' ').filter(Boolean).map((term) => {
+      const ref = pullRef(term);
+      if (ref) return (item) => item.repo.toLowerCase() === ref.repo && item.number === ref.number;
+      const parts = /^(?:([^/]+\/[^/]+))?#([1-9]\d*)$/.exec(term);
+      if (parts && (!parts[1] || F.slug(parts[1]))) {
+        return (item) => item.number === parts[2] && (!parts[1] || item.repo.toLowerCase() === parts[1]);
+      }
+      if (term.startsWith('@') && F.login(term.slice(1))) {
+        return (item) => item.author?.toLowerCase() === term.slice(1);
+      }
+      return (_, text) => text.includes(term);
+    });
+    return (item) => {
+      const text = [item.repo, '#' + item.number, item.title, item.author, item.review, item.reason]
+        .join(' ').toLowerCase();
+      return terms.every((matches) => matches(item, text));
+    };
+  }
+
   function headings(main) {
     const hits = [];
     const candidates = 'h2,h3,h4,summary,button,[role="button"],[role="heading"],[aria-expanded]';
@@ -60,8 +80,9 @@
   // GitHub uses both wrapped sections and sibling heading/list pairs.
   // Do not hide an ancestor that could also contain another group or page controls.
   const prLink = 'a[href*="/pull/"]';
-  function blocks(main, head) {
+  function blocks(main, head, heads) {
     function safe(node) {
+      if (heads.some((other) => other !== head && node.contains(other.node))) return false;
       if (node.matches('main,nav,aside,[role="main"],[role="toolbar"]') ||
           node.querySelector('h1,nav,aside,[role="toolbar"],[data-forklight]')) return false;
       for (const other of node.querySelectorAll('summary,h2,h3,h4,[role="heading"],[aria-expanded]')) {
@@ -88,13 +109,11 @@
     return [head.node];
   }
 
-  function findTitles(nodes) {
+  function findTitles(nodes, hidden) {
     const titles = new Map();
     for (const root of nodes) {
       for (const link of root.querySelectorAll(prLink)) {
-        if (link.closest(ignore + ', [hidden], [aria-hidden="true"], .d-none')) continue;
-        const styled = link.closest('[style*="display"]');
-        if (styled?.style.display === 'none') continue;
+        if (link.closest(ignore) || hidden(link)) continue;
         const ref = pullRef(link.getAttribute('href'));
         if (!ref || ref.fragment) continue;
         const title = clean(link.textContent) || clean(link.getAttribute('aria-label'));
@@ -143,25 +162,40 @@
         review = value;
     }
     const time = row.querySelector('relative-time,time');
-    const author = row.querySelector('a[data-hovercard-type="user"], a.author');
-    const login = F.login(clean(author?.textContent).replace(/^@/, ''));
-    return { checks, comments, review, author: login, updated: clean(time?.textContent) };
+    const author = [...row.querySelectorAll('a[data-hovercard-type="user"], a.author')]
+      .map((el) => F.login(clean(el.textContent).replace(/^@/, ''))).find(Boolean) || '';
+    return { checks, comments, review, author, updated: clean(time?.textContent) };
   }
 
-  function read(doc, url) {
+  function container(doc, url) {
     if (url.origin !== F.host || !/^\/pulls(?:\/inbox)?\/?$/.test(url.pathname) || url.searchParams.get('q'))
       return null;
-    const main = doc.querySelector('main, [role="main"]') || doc.querySelector('react-app[app-name*="pull"]');
-    if (!main) return null;
+    return doc.querySelector('main, [role="main"]') || doc.querySelector('react-app[app-name*="pull"]');
+  }
+
+  function read(main, url) {
     if (!url.pathname.includes('/inbox') && ![...main.querySelectorAll('h1,h2,[role="heading"]')]
       .some((el) => /^inbox$/i.test(clean(el.textContent)))) return null;
     const heads = headings(main);
     if (!heads.length) return null;
+    // The native container is hidden by our own CSS in Cards mode. Check the
+    // individual rows and ancestors for visibility changes made by GitHub.
+    const cache = new Map();
+    function hidden(el) {
+      if (!el || el === main) return false;
+      if (cache.has(el)) return cache.get(el);
+      const hide = el.hidden || el.classList.contains('d-none') ||
+        el.getAttribute('aria-hidden') === 'true' || el.style.display === 'none' ||
+        (!el.hasAttribute('data-fl-inbox-source') && getComputedStyle(el).display === 'none') ||
+        hidden(el.parentElement);
+      cache.set(el, hide);
+      return hide;
+    }
     const sources = [], cards = new Map();
     let partial = false;
     for (const head of heads) {
-      const parts = blocks(main, head);
-      const titles = findTitles(parts);
+      const parts = blocks(main, head, heads);
+      const titles = findTitles(parts, hidden);
       for (const [key, { root, link, ref, title }] of titles) {
         const prior = cards.get(key);
         if (prior && (prior.kind === 'action' || head.kind !== 'action')) continue;
@@ -171,18 +205,59 @@
       if (titles.size || head.count === 0) sources.push(...parts);
     }
     if (!cards.size) return null;
-    return { main, sources, cards: [...cards.values()], partial };
+    return { sources, cards: [...cards.values()], partial };
   }
 
-  function create(unit, save, refresh) {
+  // Keep observing the page when a native filter removes the last card.
+  // Text, hidden and href changes can bring back a row without inserting one.
+  function observe(refresh) {
+    const observer = new MutationObserver((records) => {
+      if (records.some((m) => {
+        if (m.type === 'childList')
+          return [...m.addedNodes, ...m.removedNodes].some((node) => node.nodeType === 3);
+        if (m.attributeName === 'class' || m.attributeName === 'style')
+          return m.target.closest('[data-fl-inbox-source]') || m.target.matches(prLink) || m.target.querySelector(prLink);
+        return true;
+      })) refresh();
+    });
+    let observed;
+    return (main) => {
+      if (observed === main) return;
+      observer.disconnect();
+      observed = main;
+      if (main) observer.observe(main, {
+        subtree: true, childList: true, characterData: true,
+        attributeFilter: ['href', 'hidden', 'aria-label', 'aria-hidden', 'aria-expanded', 'title', 'datetime', 'open', 'class', 'style'],
+      });
+    };
+  }
+
+  function create(unit, save) {
     const { el, icon } = globalThis.ForklightUI;
     const { box, host } = unit;
     let sources = [], rows = [], active = '', signature = '', cardsMode = true;
     let loaded = false;
     const search = el('input', {
-      type: 'search', 'aria-label': 'Filter pull requests', placeholder: 'Find a PR or repository…',
-      spellcheck: 'false', autocomplete: 'off', input: draw, keydown: (e) => e.stopPropagation(),
+      type: 'search', 'aria-label': 'Filter pull requests', placeholder: 'Title, repository, #number or @author',
+      spellcheck: 'false', autocomplete: 'off', input: draw,
+      keydown: (event) => {
+        event.stopPropagation();
+        if (event.key === 'Escape' && (active || search.value)) {
+          event.preventDefault();
+          reset();
+        }
+      },
     });
+    function reset() {
+      active = '';
+      search.value = '';
+      draw();
+      search.focus();
+    }
+    const clear = el('button', {
+      type: 'button', class: 'inbox-clear', 'aria-label': 'Clear filters',
+      title: 'Clear filters (Esc)', click: reset,
+    }, icon('close', 14), el('span', {}, 'Clear filters'));
     const view = el('button', {
       type: 'button', class: 'inbox-view',
       click: (event) => {
@@ -193,7 +268,7 @@
       },
     });
     const controls = el('div', { class: 'inbox-controls' },
-      el('label', { class: 'search' }, icon('search'), search), view);
+      el('label', { class: 'search' }, icon('search'), search), clear, view);
     const tabs = el('div', { class: 'inbox-tabs', role: 'group', 'aria-label': 'Filter by status' });
     const results = el('div', { class: 'inbox-results' });
     const message = el('p', { class: 'inbox-message', role: 'status' });
@@ -229,11 +304,8 @@
     }
 
     function draw() {
-      const terms = search.value.trim().toLowerCase().split(/\s+/);
-      const visible = rows.filter((item) => {
-        const text = [item.repo, '#' + item.number, item.title, item.author, item.review, item.reason].join(' ').toLowerCase();
-        return terms.every((term) => text.includes(term));
-      });
+      clear.hidden = !cardsMode || (!search.value && !active);
+      const visible = rows.filter(matchQuery(search.value));
       const sections = [];
       for (const [kind, label, glyph] of groups) {
         const matches = visible.filter((item) => item.kind === kind);
@@ -251,12 +323,7 @@
       message.hidden = sections.length > 0;
       message.textContent = message.hidden ? '' : 'No matching pull requests in this view.';
       if (!message.hidden) {
-        message.append(el('button', { type: 'button', class: 'reset', click: () => {
-          active = '';
-          search.value = '';
-          draw();
-          search.focus();
-        } }, 'Show all'));
+        message.append(el('button', { type: 'button', class: 'reset', click: reset }, 'Show all'));
       }
     }
 
@@ -264,6 +331,7 @@
       for (const node of sources) node.toggleAttribute('data-fl-inbox-source', cardsMode && loaded);
       surface.hidden = !cardsMode;
       search.parentElement.hidden = !cardsMode;
+      clear.hidden = !cardsMode || (!search.value && !active);
       view.replaceChildren(icon(cardsMode ? 'list' : 'cards', 15), cardsMode ? 'GitHub view' : 'Cards');
     }
 
@@ -273,26 +341,9 @@
       if (host.isConnected) { loaded = true; show(); }
     }, { once: true });
 
-    // Text and href changes do not always replace the row element.
-    const observer = new MutationObserver((records) => {
-      if (records.some((m) => {
-        if (m.type === 'childList')
-          return [...m.addedNodes, ...m.removedNodes].some((node) => node.nodeType === 3);
-        if (m.attributeName === 'class' || m.attributeName === 'style')
-          return m.target.closest('[data-fl-inbox-source]') || m.target.querySelector(prLink);
-        return true;
-      })) refresh();
-    });
-    let observed;
     function update(data, cards) {
-      if (observed !== data.main) {
-        observer.disconnect();
-        observed = data.main;
-        observer.observe(observed, {
-          subtree: true, childList: true, characterData: true,
-          attributeFilter: ['href', 'hidden', 'aria-label', 'aria-hidden', 'aria-expanded', 'title', 'datetime', 'open', 'class', 'style'],
-        });
-      }
+      // Replacing the first group can move the entire shadow host.
+      const focus = box.getRootNode().activeElement;
       const next = data.sources;
       for (const node of sources) if (!next.includes(node)) node.removeAttribute('data-fl-inbox-source');
       sources = next;
@@ -306,10 +357,14 @@
         draw();
       }
       show();
+      if (focus && focus !== box.getRootNode().activeElement) {
+        const target = focus.isConnected ? focus :
+          [...results.querySelectorAll('.inbox-title')].find((link) => link.href === focus.href);
+        (cardsMode ? target || search : view).focus({ preventScroll: true });
+      }
     }
 
     function destroy() {
-      observer.disconnect();
       for (const node of sources) node.removeAttribute('data-fl-inbox-source');
       sources = [];
       host.remove();
@@ -318,7 +373,7 @@
     return { box, host, update, destroy };
   }
 
-  const api = { read, create, sectionInfo, pullRef };
+  const api = { container, observe, read, create, sectionInfo, pullRef, matchQuery };
   globalThis.ForklightInbox = api;
   if (typeof module === 'object') module.exports = api;
 })();

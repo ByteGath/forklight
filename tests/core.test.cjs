@@ -5,6 +5,23 @@ const assert = require('node:assert/strict');
 const core = require('../extension/core.js');
 const inbox = require('../extension/inbox.js');
 
+test('Inbox search accepts exact PR references and author handles without substring collisions', () => {
+  const items = [
+    { repo: 'alice/kit', number: '1', author: 'River', title: 'Add dark mode', review: 'Approved' },
+    { repo: 'bob/kit', number: '1', author: 'river-dev', title: 'Use a dark theme' },
+    { repo: 'alice/kit', number: '123', author: 'alice', title: 'Compare with #1 by @river' },
+  ];
+  const search = (q) => items.filter(inbox.matchQuery(q));
+  assert.deepEqual(search('#1'), items.slice(0, 2));
+  assert.deepEqual(search('  ALICE/kit#1  '), [items[0]]);
+  assert.deepEqual(search('@RiVeR'), [items[0]]);
+  assert.deepEqual(search('kit #1 @river-dev'), [items[1]]);
+  assert.deepEqual(search('dark approved'), [items[0]]);
+  assert.deepEqual(search('https://github.com/Alice/kit/pull/123?tab=review#comment'), [items[2]]);
+  assert.deepEqual(search('https://example.org/alice/kit/pull/123'), []);
+  assert.deepEqual(search(''), items);
+});
+
 test('Inbox recognizes GitHub groups and keeps drafts out of ready', () => {
   for (const [title, kind, count] of [
     ['Needs your review 3', 'action', 3],
