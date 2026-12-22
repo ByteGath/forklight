@@ -174,8 +174,8 @@ test('unpacked extension on GitHub pages', { timeout: 85000 }, async (t) => {
     '/world/patch/pull/7',
     '/river/atlas/pull/15',
   ];
-  const inboxCards = async (want) =>
-    page.waitForFunction((expected) => {
+  const inboxCards = async (want, ordered = false) =>
+    page.waitForFunction(({expected, ordered}) => {
       const host = document.querySelector('[data-forklight="inbox"]');
       if (host && getComputedStyle(host).visibility === 'hidden') return false;
       const got = [...(host?.shadowRoot?.querySelectorAll('[data-fl-card]') || [])]
@@ -184,8 +184,8 @@ test('unpacked extension on GitHub pages', { timeout: 85000 }, async (t) => {
           const href = el.querySelector('a[href]')?.getAttribute('href') || '';
           return href ? new URL(href, location.origin).pathname : '';
         });
-      return got.length === expected.length && expected.every((p) => got.includes(p));
-    }, want);
+      return got.length === expected.length && expected.every((p, i) => ordered ? got[i] === p : got.includes(p));
+    }, { expected: want, ordered });
   const count = async (n) =>
     page.waitForFunction(
       (v) => document.querySelectorAll('li[data-fl-row]:not([data-fl-hidden])').length === v,
@@ -1034,14 +1034,7 @@ test('unpacked extension on GitHub pages', { timeout: 85000 }, async (t) => {
     const [na, w18, w7, r15] = allInbox;
     const w9 = '/river/atlas-docs/pull/9';
     const githubOrder = [na, w18, w7, w9, r15];
-    const order = (want) => page.waitForFunction((expected) => {
-      const host = document.querySelector('[data-forklight="inbox"]');
-      if (host && getComputedStyle(host).visibility === 'hidden') return false;
-      const got = [...(host?.shadowRoot?.querySelectorAll('[data-fl-card]') || [])]
-        .filter((el) => !el.hidden && !el.closest('[hidden]') && el.getClientRects().length > 0)
-        .map((el) => { const h = el.querySelector('a[href]')?.getAttribute('href') || ''; return h ? new URL(h, location.origin).pathname : ''; });
-      return got.length === expected.length && got.every((p, i) => p === expected[i]);
-    }, want);
+    const order = (want) => inboxCards(want, true);
 
     await page.evaluate(() => {
       const list = document.querySelector('#inbox-waiting + ul');
@@ -1148,6 +1141,74 @@ test('unpacked extension on GitHub pages', { timeout: 85000 }, async (t) => {
     await clearRepo.waitFor({ state: 'hidden' });
     await order(githubOrder);
     assert.deepEqual(extras, []);
+    await page.setViewportSize({ width: 1220, height: 840 });
+  });
+
+  await t.test('toggles compact PR inbox rows and persists across reloads', async () => {
+    await page.setViewportSize({ width: 1220, height: 840 });
+    await page.goto(here + '/pulls/inbox');
+    await inboxCards(allInbox);
+    const compact = inbox.getByRole('button', { name: 'Compact rows', exact: true });
+    const waiting = inbox.getByRole('button', { name: /^Waiting/ });
+    const search = inbox.getByRole('searchbox', { name: 'Filter pull requests' });
+    const sort = inbox.getByRole('combobox', { name: 'Sort pull requests' });
+    const waitPressed = (v) => inbox.locator(`.inbox-compact[aria-pressed="${v}"]`).waitFor();
+    const waitOrder = (want) => inboxCards(want, true);
+    const boxes = () => inbox.locator('[data-fl-card]:visible').evaluateAll((els) =>
+      els.map((el) => el.getBoundingClientRect().toJSON()));
+    const controls = async () => [await waiting.getAttribute('aria-pressed'), await search.inputValue(), await sort.inputValue()];
+
+    await compact.waitFor({ state: 'visible' });
+    assert.equal(await compact.getAttribute('aria-pressed'), 'false');
+    await showPopup();
+    const storedBefore = await popup.evaluate(() => chrome.storage.local.get(null));
+    assert.ok(storedBefore.inboxCompact === undefined || storedBefore.inboxCompact === false);
+    const waitingComments = ['/world/patch/pull/7', '/river/cinema/pull/18'];
+    await waiting.click(); await search.fill('review'); await sort.selectOption('comments');
+    await waitOrder(waitingComments);
+    const normal = await boxes();
+    await compact.click(); await waitPressed('true');
+    const dense = await boxes();
+    assert.ok(normal.length === 2 && dense.length === 2 && dense[0].height < normal[0].height && dense[1].top >= dense[0].bottom - 1);
+    assert.deepEqual(await controls(), ['true', 'review', 'comments']);
+    await waitOrder(waitingComments);
+    await showPopup();
+    assert.deepEqual(await popup.evaluate(() => chrome.storage.local.get(null)), { ...storedBefore, inboxCompact: true });
+
+    await inbox.getByRole('button', { name: 'river/cinema', exact: true }).click();
+    await waitOrder([waitingComments[1]]);
+    await compact.press('Space');
+    await waitPressed('false');
+    await waitOrder([waitingComments[1]]);
+    assert.deepEqual(await controls(), ['true', 'review', 'comments']);
+    await popup.waitForFunction(async () => (await chrome.storage.local.get('inboxCompact')).inboxCompact === false);
+    await compact.press('Enter');
+    await waitPressed('true');
+    await popup.waitForFunction(async () => (await chrome.storage.local.get('inboxCompact')).inboxCompact === true);
+    await page.reload();
+    await inboxCards(allInbox); await waitPressed('true');
+    const reloaded = await boxes();
+    assert.ok(reloaded.length === 4 && reloaded[1].height < normal[1].height && reloaded[2].top >= reloaded[1].bottom - 1);
+    assert.deepEqual(await controls(), ['false', '', 'github']);
+    await page.setViewportSize({ width: 372, height: 785 });
+    await inboxCards(allInbox); await compact.waitFor({ state: 'visible' });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 372);
+    assert.equal(await inbox.locator('[data-fl-card]').evaluateAll((els) => els.filter((el) => { const r = el.getBoundingClientRect(); return r.left < 0 || r.right > window.innerWidth + 1; }).length), 0);
+    assert.ok(await compact.evaluate((el) => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth + 1; }));
+    await inbox.getByRole('button', { name: 'GitHub view' }).click();
+    await inboxCards([]); assert.equal(await compact.count(), 0); assert.equal(await page.locator('#inbox-groups li:visible').count(), 4);
+    await inbox.getByRole('button', { name: 'Cards' }).click();
+    await inboxCards(allInbox); assert.equal(await page.locator('#inbox-groups li:visible').count(), 0); await waitPressed('true');
+
+    await showPopup();
+    await popup.getByRole('button', { name: 'Settings' }).click();
+    await popup.getByRole('button', { name: 'Reset settings' }).click();
+    await waitPressed('false'); await waitOrder(allInbox);
+    assert.deepEqual(await controls(), ['false', '', 'github']);
+    const { inboxCompact: after, ...restAfter } = await popup.evaluate(() => chrome.storage.local.get(null));
+    const { inboxCompact: _before, ...restBefore } = storedBefore;
+    assert.ok(after === undefined || after === false);
+    assert.deepEqual(restAfter, restBefore);
     await page.setViewportSize({ width: 1220, height: 840 });
   });
 

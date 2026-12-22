@@ -290,14 +290,24 @@
         if (!event.isTrusted) return;
         cardsMode = !cardsMode;
         show();
-        save(cardsMode);
+        save({ inboxCards: cardsMode });
       },
     });
     const sort = el('select', {
       class: 'inbox-sort', 'aria-label': 'Sort pull requests', title: 'Sort within each group', change: draw,
     }, ...orderOptions.map(([value, label]) => el('option', { value }, label)));
-    const controls = el('div', { class: 'inbox-controls' },
-      el('label', { class: 'search' }, icon('search'), search), sort, clear, view);
+    const compact = el('button', {
+      type: 'button', class: 'inbox-compact', 'aria-label': 'Compact rows',
+      click: (event) => {
+        if (!event.isTrusted) return;
+        const enabled = !surface.hasAttribute('data-compact');
+        setCompact(enabled);
+        save({ inboxCompact: enabled });
+      },
+    });
+    const query = el('div', { class: 'inbox-query' },
+      el('label', { class: 'search' }, icon('search'), search), clear);
+    const controls = el('div', { class: 'inbox-controls' }, query, sort, compact, view);
     const repoName = el('span', {});
     const repoFilter = el('button', {
       type: 'button', class: 'inbox-repo-filter', 'aria-label': 'Clear repository',
@@ -375,10 +385,19 @@
       }
     }
 
+    function setCompact(enabled) {
+      if (compact.getAttribute('aria-pressed') === String(enabled)) return;
+      surface.toggleAttribute('data-compact', enabled);
+      compact.replaceChildren(icon(enabled ? 'check' : 'compact', 15), el('span', {}, 'Compact'));
+      compact.setAttribute('aria-pressed', String(enabled));
+      compact.title = enabled ? 'Switch back to full cards' : 'Show compact rows';
+    }
+
     function show() {
       for (const node of sources) node.toggleAttribute('data-fl-inbox-source', cardsMode && loaded);
       surface.hidden = !cardsMode;
-      search.parentElement.hidden = !cardsMode;
+      query.hidden = !cardsMode;
+      compact.hidden = !cardsMode;
       sort.hidden = !cardsMode;
       clear.hidden = !cardsMode || !(search.value || active || repository);
       view.replaceChildren(icon(cardsMode ? 'list' : 'cards', 15), cardsMode ? 'GitHub view' : 'Cards');
@@ -390,7 +409,7 @@
       if (host.isConnected) { loaded = true; show(); }
     }, { once: true });
 
-    function update(data, cards) {
+    function update(data, cards, compactRows) {
       // Replacing the first group can move the entire shadow host.
       const focus = box.getRootNode().activeElement;
       const focusedCard = focus?.closest('[data-fl-card]')?.querySelector('.inbox-title')?.href;
@@ -400,6 +419,7 @@
       if (host.nextElementSibling !== sources[0]) sources[0].before(host);
       partial.hidden = !data.partial;
       cardsMode = cards;
+      setCompact(compactRows);
       const nextSignature = JSON.stringify(data.cards);
       if (nextSignature !== signature) {
         rows = data.cards;

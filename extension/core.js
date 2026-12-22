@@ -18,6 +18,7 @@
     cards: true,
     pulls: true,
     inboxCards: true,
+    inboxCompact: false,
     skin: 'native',
     accent: 'mint',
   };

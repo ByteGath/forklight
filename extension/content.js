@@ -365,14 +365,14 @@
       pullBar?.host.remove();
       pullBar = null;
       if (!inbox) {
-        inbox = board.create(create('inbox'), (inboxCards) => {
-          chrome.storage.local.set({ inboxCards }).catch(() => {
+        inbox = board.create(create('inbox'), (preference) => {
+          chrome.storage.local.set(preference).catch(() => {
             console.warn('Forklight could not remember the Inbox view.');
           });
         });
       }
       paint(inbox.box);
-      inbox.update(data, view.prefs.inboxCards);
+      inbox.update(data, view.prefs.inboxCards, view.prefs.inboxCompact);
       return;
     }
     inbox?.destroy();

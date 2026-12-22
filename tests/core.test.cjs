@@ -180,6 +180,9 @@ test('parsePrefs validates types, enums, and own accent keys without mutating de
   const baseline = core.parsePrefs({});
   assert.deepEqual(baseline, core.defaults);
   assert.notEqual(baseline, core.defaults);
+  assert.equal(baseline.inboxCompact, false);
+  assert.equal(core.parsePrefs({ inboxCompact: true }).inboxCompact, true);
+  assert.ok(core.preferenceKeys.includes('inboxCompact'));
 
   assert.deepEqual(
     core.parsePrefs({
@@ -204,6 +207,7 @@ test('parsePrefs validates types, enums, and own accent keys without mutating de
     core.parsePrefs({
       enabled: 'false',
       pulls: 0,
+      inboxCompact: 'true',
       skin: 'neon',
       accent: 'toString',
     }),

@@ -14,7 +14,7 @@ The toolbar popup sends one internal message (`forklight:context`) to the active
 
 ## Stored data
 
-The Inbox uses pull request links, titles, authors, dates, review labels, checks and comment counts from the current page. It remembers only your choice of Cards or GitHub view. The extension does not store pull request data or send it to another service.
+The Inbox uses pull request links, titles, authors, dates, review labels, checks and comment counts from the current page. It remembers whether you use Cards or GitHub view and whether compact rows are enabled. The sort order and repository filter stay on the page. The extension does not store pull request data or send it to another service.
 
 Forklight uses `chrome.storage.local` in this browser profile. It does not save search terms or sync pins with other devices. Separate pin lists are a convenience, not a security boundary. Use separate browser profiles on a shared computer.
 

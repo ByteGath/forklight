@@ -6,6 +6,7 @@
   const strokes = {
     attention: 'M12 3 2 20h20L12 3zM12 9v4m0 3v.5',
     cards: 'M3 4h8v7H3zM14 4h7v7h-7zM3 14h8v6H3zM14 14h7v6h-7z',
+    compact: 'M3 5h18v5H3zM3 14h18v5H3z',
     list: 'M3 6h1m4 0h13M3 12h1m4 0h13M3 18h1m4 0h13',
     checks: 'M3 12h4l3-8 4 16 3-8h4',
     edit: 'M3 21l1-5L17 3l4 4L8 20zM14 6l4 4',
