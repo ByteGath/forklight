@@ -1027,6 +1027,130 @@ test('unpacked extension on GitHub pages', { timeout: 85000 }, async (t) => {
     assert.equal(await search.inputValue(), 'route');
   });
 
+  await t.test('sorts Inbox cards inside groups and filters by exact repository locally', async () => {
+    await page.setViewportSize({ width: 1220, height: 840 });
+    await page.goto(here + '/pulls/inbox');
+    await inboxCards(allInbox);
+    const [na, w18, w7, r15] = allInbox;
+    const w9 = '/river/atlas-docs/pull/9';
+    const githubOrder = [na, w18, w7, w9, r15];
+    const order = (want) => page.waitForFunction((expected) => {
+      const host = document.querySelector('[data-forklight="inbox"]');
+      if (host && getComputedStyle(host).visibility === 'hidden') return false;
+      const got = [...(host?.shadowRoot?.querySelectorAll('[data-fl-card]') || [])]
+        .filter((el) => !el.hidden && !el.closest('[hidden]') && el.getClientRects().length > 0)
+        .map((el) => { const h = el.querySelector('a[href]')?.getAttribute('href') || ''; return h ? new URL(h, location.origin).pathname : ''; });
+      return got.length === expected.length && got.every((p, i) => p === expected[i]);
+    }, want);
+
+    await page.evaluate(() => {
+      const list = document.querySelector('#inbox-waiting + ul');
+      const [first, second] = list.querySelectorAll('li');
+      first.querySelector('.meta').insertAdjacentHTML('beforeend', '<relative-time datetime="2026-01-01T12:00:00Z">3 days ago</relative-time>');
+      second.querySelector('.meta').insertAdjacentHTML('beforeend', '<relative-time datetime="2026-01-03T12:00:00Z">1 day ago</relative-time>');
+      list.insertAdjacentHTML('beforeend', '<li><h3><a href="/river/atlas-docs/pull/9">Audit route cache</a></h3>' +
+        '<div class="meta"><span>river/atlas-docs</span><span>Review required</span><span>1/1 checks passing</span>' +
+        '<a href="/river/atlas-docs/pull/9#issuecomment-909">1 comment</a><time datetime="2026-01-02T12:00:00Z">2 days ago</time></div></li>');
+      document.querySelector('#inbox-waiting span').textContent = '3';
+    });
+    const sort = inbox.getByRole('combobox', { name: 'Sort pull requests' });
+    const search = inbox.getByRole('searchbox', { name: 'Filter pull requests' });
+    const needs = inbox.getByRole('button', { name: /^Needs action/ });
+    const clearRepo = inbox.getByRole('button', { name: 'Clear repository' });
+    const clearFilters = inbox.getByRole('button', { name: 'Clear filters' });
+    const repoBtn = inbox.locator('[data-fl-card] button.inbox-repo').first();
+    await sort.waitFor({ state: 'visible' });
+    assert.equal(await sort.inputValue(), 'github');
+    await order(githubOrder);
+    await showPopup();
+    const storedBefore = await popup.evaluate(() => chrome.storage.local.get(null));
+
+    const repoOrder = [na, w9, w18, w7, r15];
+    for (const [mode, want] of [
+      ['comments', [na, w7, w18, w9, r15]], ['repo', repoOrder],
+      ['newest', [na, w7, w9, w18, r15]], ['oldest', [na, w18, w9, w7, r15]], ['github', githubOrder],
+    ]) {
+      await sort.selectOption(mode);
+      await order(want);
+    }
+
+    await sort.selectOption('newest');
+    await inbox.getByRole('button', { name: 'river/cinema', exact: true }).click();
+    await order([w18]);
+    assert.equal(await clearRepo.getAttribute('aria-label'), 'Clear repository filter for river/cinema');
+    assert.ok(await clearRepo.evaluate((el) => el.matches(':focus')));
+    await page.evaluate(() => {
+      const list = document.querySelector('#inbox-waiting + ul');
+      list.insertAdjacentHTML('beforeend', '<li><h3><a href="/river/cinema/pull/19">Add a seek preview</a></h3>' +
+        '<div class="meta"><time datetime="2026-01-02T18:00:00Z">2 days ago</time></div></li>');
+      document.querySelector('#inbox-waiting span').textContent = '4';
+    });
+    const w19 = '/river/cinema/pull/19';
+    await order([w19, w18]);
+    await page.evaluate(() => {
+      document.querySelector('#inbox-waiting + ul relative-time').setAttribute('datetime', '2026-01-04T11:00:00Z');
+    });
+    await order([w18, w19]);
+    await page.evaluate(() => {
+      document.querySelector('#inbox-waiting + ul li:last-child').remove();
+      document.querySelector('#inbox-waiting span').textContent = '3';
+    });
+    await order([w18]);
+    await clearRepo.click();
+    await sort.selectOption('repo');
+    await order(repoOrder);
+    await search.fill('cache');
+    await order([na, w9, r15]);
+    await needs.click();
+    assert.equal((await repoBtn.textContent()).trim(), 'river/atlas');
+    await repoBtn.click();
+    assert.equal(await needs.getAttribute('aria-pressed'), 'true');
+    assert.equal(await search.inputValue(), 'cache');
+    await clearRepo.waitFor({ state: 'visible' });
+    await showPopup();
+    assert.deepEqual(await popup.evaluate(() => chrome.storage.local.get(null)), storedBefore);
+    await needs.click();
+    await order([na, r15]);
+    await clearRepo.click();
+    await clearRepo.waitFor({ state: 'hidden' });
+    assert.equal(await search.inputValue(), 'cache');
+    await order([na, w9, r15]);
+    await repoBtn.click();
+    await needs.click();
+    await clearRepo.click();
+    await clearRepo.waitFor({ state: 'hidden' });
+    assert.equal(await needs.getAttribute('aria-pressed'), 'true');
+    assert.equal(await search.inputValue(), 'cache');
+    await needs.click();
+    for (const resetBy of [() => clearFilters.click(), () => search.press('Escape')]) {
+      await search.fill('cache');
+      await needs.click();
+      await repoBtn.click();
+      await resetBy();
+      await clearRepo.waitFor({ state: 'hidden' });
+      assert.equal(await needs.getAttribute('aria-pressed'), 'false');
+      assert.equal(await search.inputValue(), '');
+      assert.equal(await sort.inputValue(), 'repo');
+      await order(repoOrder);
+    }
+
+    await page.setViewportSize({ width: 372, height: 785 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 372);
+    assert.ok(await sort.evaluate((el) => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth + 1; }));
+    await showPopup();
+    await popup.getByRole('button', { name: 'Settings' }).click();
+    await popup.getByRole('switch', { name: 'Pull request filters' }).click();
+    await inbox.waitFor({ state: 'detached' });
+    assert.equal(await page.locator('#inbox-groups li:visible').count(), 5);
+    await popup.getByRole('button', { name: 'Reset settings' }).click();
+    await inbox.waitFor({ state: 'visible' });
+    assert.equal(await sort.inputValue(), 'github');
+    await clearRepo.waitFor({ state: 'hidden' });
+    await order(githubOrder);
+    assert.deepEqual(extras, []);
+    await page.setViewportSize({ width: 1220, height: 840 });
+  });
+
   await t.test('does not activate on login pages or unrelated sites', async () => {
     for (const url of [
       here + '/login',

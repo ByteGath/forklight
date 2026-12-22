@@ -65,6 +65,30 @@
     };
   }
 
+  const orderOptions = [
+    ['github', 'GitHub order'],
+    ['newest', 'Newest activity'],
+    ['oldest', 'Oldest activity'],
+    ['comments', 'Most comments'],
+    ['repo', 'Repository A–Z'],
+  ];
+
+  function orderCards(cards, order) {
+    if (order === 'github') return cards;
+    if (order === 'repo') return cards.slice().sort((a, b) =>
+      a.repo.localeCompare(b.repo, 'en', { sensitivity: 'base', numeric: true }));
+    const value = order === 'comments'
+      ? (row) => row.comments === '' ? NaN : Number(row.comments)
+      : (row) => row.timestamp;
+    // Missing data goes last in either direction. Ties retain GitHub's order.
+    return cards.slice().sort((a, b) => {
+      const left = value(a), right = value(b);
+      const missingA = !Number.isFinite(left), missingB = !Number.isFinite(right);
+      if (missingA || missingB) return Number(missingA) - Number(missingB);
+      return order === 'oldest' ? left - right : right - left;
+    });
+  }
+
   function headings(main) {
     const hits = [];
     const candidates = 'h2,h3,h4,summary,button,[role="button"],[role="heading"],[aria-expanded]';
@@ -161,10 +185,11 @@
       if (/^(?:awaiting approval|review required|pending review|approved|changes requested|needs review|reviews? requested|awaiting review|checks? (?:pending|failed)|conflicts?|merge conflicts?|in (?:the )?merge queue|draft)$/i.test(value))
         review = value;
     }
-    const time = row.querySelector('relative-time,time');
+    const time = row.querySelector('relative-time[datetime],time[datetime]') || row.querySelector('relative-time,time');
+    const timestamp = Date.parse(time?.getAttribute('datetime') || '');
     const author = [...row.querySelectorAll('a[data-hovercard-type="user"], a.author')]
       .map((el) => F.login(clean(el.textContent).replace(/^@/, ''))).find(Boolean) || '';
-    return { checks, comments, review, author, updated: clean(time?.textContent) };
+    return { checks, comments, review, author, timestamp, updated: clean(time?.textContent) };
   }
 
   function container(doc, url) {
@@ -235,14 +260,14 @@
   function create(unit, save) {
     const { el, icon } = globalThis.ForklightUI;
     const { box, host } = unit;
-    let sources = [], rows = [], active = '', signature = '', cardsMode = true;
+    let sources = [], rows = [], active = '', repository = '', signature = '', cardsMode = true;
     let loaded = false;
     const search = el('input', {
       type: 'search', 'aria-label': 'Filter pull requests', placeholder: 'Title, repository, #number or @author',
       spellcheck: 'false', autocomplete: 'off', input: draw,
       keydown: (event) => {
         event.stopPropagation();
-        if (event.key === 'Escape' && (active || search.value)) {
+        if (event.key === 'Escape' && (active || repository || search.value)) {
           event.preventDefault();
           reset();
         }
@@ -250,6 +275,7 @@
     });
     function reset() {
       active = '';
+      repository = '';
       search.value = '';
       draw();
       search.focus();
@@ -267,8 +293,16 @@
         save(cardsMode);
       },
     });
+    const sort = el('select', {
+      class: 'inbox-sort', 'aria-label': 'Sort pull requests', title: 'Sort within each group', change: draw,
+    }, ...orderOptions.map(([value, label]) => el('option', { value }, label)));
     const controls = el('div', { class: 'inbox-controls' },
-      el('label', { class: 'search' }, icon('search'), search), clear, view);
+      el('label', { class: 'search' }, icon('search'), search), sort, clear, view);
+    const repoName = el('span', {});
+    const repoFilter = el('button', {
+      type: 'button', class: 'inbox-repo-filter', 'aria-label': 'Clear repository',
+      click: () => { repository = ''; draw(); search.focus(); },
+    }, icon('repo', 14), repoName, icon('close', 13));
     const tabs = el('div', { class: 'inbox-tabs', role: 'group', 'aria-label': 'Filter by status' });
     const results = el('div', { class: 'inbox-results' });
     const message = el('p', { class: 'inbox-message', role: 'status' });
@@ -284,12 +318,20 @@
       tabs.append(button);
       buttons.set(kind, { button, count });
     }
-    const surface = el('div', { class: 'inbox-surface' }, tabs, partial, message, results);
+    const surface = el('div', { class: 'inbox-surface' }, repoFilter, tabs, partial, message, results);
     box.append(controls, surface);
 
     function card(item) {
       const meta = el('div', { class: 'inbox-meta' },
-        icon('repo', 14), el('span', { class: 'inbox-repo' }, item.repo),
+        icon('repo', 14), el('button', {
+          type: 'button', class: 'inbox-repo',
+          'aria-pressed': Boolean(repository), title: repository ? 'Clear repository filter' : 'Show only ' + item.repo,
+          click: () => {
+            repository = repository ? '' : item.repo;
+            draw();
+            (repository ? repoFilter : search).focus();
+          },
+        }, item.repo),
         el('span', { class: 'inbox-number' }, '#' + item.number));
       if (item.author) meta.append(el('span', { class: 'inbox-author' }, '@' + item.author));
       if (item.updated) meta.append(el('span', { class: 'inbox-time' }, item.updated));
@@ -304,8 +346,14 @@
     }
 
     function draw() {
-      clear.hidden = !cardsMode || (!search.value && !active);
-      const visible = rows.filter(matchQuery(search.value));
+      clear.hidden = !cardsMode || !(search.value || active || repository);
+      repoFilter.hidden = !repository;
+      repoFilter.title = repository ? 'Clear repository filter for ' + repository : 'Clear repository';
+      repoFilter.setAttribute('aria-label', repoFilter.title);
+      repoName.textContent = repository;
+      const matchesQuery = matchQuery(search.value);
+      const visible = rows.filter((item) =>
+        (!repository || item.repo.toLowerCase() === repository.toLowerCase()) && matchesQuery(item));
       const sections = [];
       for (const [kind, label, glyph] of groups) {
         const matches = visible.filter((item) => item.kind === kind);
@@ -317,7 +365,7 @@
         if (!matches.length || (active && active !== kind)) continue;
         sections.push(el('section', { class: 'inbox-section ' + kind },
           el('h2', {}, icon(glyph), label, el('span', {}, matches.length)),
-          el('div', { class: 'inbox-grid' }, ...matches.map(card))));
+          el('div', { class: 'inbox-grid' }, ...orderCards(matches, sort.value).map(card))));
       }
       results.replaceChildren(...sections);
       message.hidden = sections.length > 0;
@@ -331,7 +379,8 @@
       for (const node of sources) node.toggleAttribute('data-fl-inbox-source', cardsMode && loaded);
       surface.hidden = !cardsMode;
       search.parentElement.hidden = !cardsMode;
-      clear.hidden = !cardsMode || (!search.value && !active);
+      sort.hidden = !cardsMode;
+      clear.hidden = !cardsMode || !(search.value || active || repository);
       view.replaceChildren(icon(cardsMode ? 'list' : 'cards', 15), cardsMode ? 'GitHub view' : 'Cards');
     }
 
@@ -344,6 +393,7 @@
     function update(data, cards) {
       // Replacing the first group can move the entire shadow host.
       const focus = box.getRootNode().activeElement;
+      const focusedCard = focus?.closest('[data-fl-card]')?.querySelector('.inbox-title')?.href;
       const next = data.sources;
       for (const node of sources) if (!next.includes(node)) node.removeAttribute('data-fl-inbox-source');
       sources = next;
@@ -358,8 +408,9 @@
       }
       show();
       if (focus && focus !== box.getRootNode().activeElement) {
-        const target = focus.isConnected ? focus :
-          [...results.querySelectorAll('.inbox-title')].find((link) => link.href === focus.href);
+        const link = [...results.querySelectorAll('.inbox-title')].find((a) => a.href === focusedCard);
+        const field = focus.matches('.inbox-repo') ? link?.closest('article').querySelector('.inbox-repo') : link;
+        const target = focus.isConnected ? focus : field;
         (cardsMode ? target || search : view).focus({ preventScroll: true });
       }
     }
@@ -373,7 +424,7 @@
     return { box, host, update, destroy };
   }
 
-  const api = { container, observe, read, create, sectionInfo, pullRef, matchQuery };
+  const api = { container, observe, read, create, sectionInfo, pullRef, matchQuery, orderCards };
   globalThis.ForklightInbox = api;
   if (typeof module === 'object') module.exports = api;
 })();

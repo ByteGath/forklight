@@ -41,7 +41,9 @@ Open [your Inbox](https://github.com/pulls/inbox). Forklight groups the pull req
 
 - Click a group to show just those cards. Click it again to see all groups.
 - Search by title, repository or `@author`. Use `#12` for an exact number or `river/atlas#12` to narrow it to one repository. You can also paste a GitHub PR link. Searches only look at loaded cards.
-- Click **Clear filters** or press **Esc** in the search box to reset the search and selected group. Click a title to open that pull request.
+- Click a repository name on a card to show just that repository. Remove its filter above the groups to get back to your search.
+- Use the **GitHub order** menu to sort each group by newest or oldest activity, comment count or repository. Missing dates and counts go last. Sorting stays on this page and leaves GitHub's rows alone.
+- Click **Clear filters** or press **Esc** in the search box to clear the search, repository and group. Your sort order stays in place. Click a title to open that pull request.
 - **GitHub view** restores the original rows. Switch back with **Cards**. The choice is saved in this browser.
 - GitHub controls the repository list and date range. If a section is only partly loaded, switch to GitHub view and expand it. Counts cover the loaded cards.
 - Forklight recognizes the English Inbox headings. It leaves unrecognized layouts alone. Turn off **Pull request filters** in Settings to disable both cards and PR shortcuts.
@@ -72,7 +74,7 @@ npm run test:browser
 If you already have Chrome for Testing or Chromium, set `FORKLIGHT_BROWSER` to its executable path and skip the browser download.
 
 - `node scripts/preview.cjs` builds a standalone demo at `dist/Preview.html` with fictional repositories. Choose **Show PR inbox** to try the cards. Clicking a link shows its destination inside the demo. Reload to reset pins and settings.
-- `python scripts/package.py` builds `dist/forklight-0.2.3.zip` from an explicit file list using Python 3.10 or newer. The ZIP contains the extension and license only.
+- `python scripts/package.py` builds `dist/forklight-0.2.4.zip` from an explicit file list using Python 3.10 or newer. The ZIP contains the extension and license only.
 
 ## Contributing
 

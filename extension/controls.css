@@ -379,6 +379,36 @@ body {
   font-size: 13px;
   white-space: nowrap;
 }
+.inbox .inbox-sort {
+  font: 13px "Segoe UI", system-ui, sans-serif;
+  color: var(--fl-text);
+  height: 34px;
+  padding: 0 7px;
+  min-width: 0;
+  border: 1px solid var(--fl-rule);
+  border-radius: 8px;
+  background: var(--fl-surface);
+  cursor: pointer;
+}
+.inbox .inbox-sort:focus-visible {
+  outline: 2px solid var(--fl-accent);
+  outline-offset: 1px;
+}
+.inbox .inbox-repo-filter {
+  max-width: 100%;
+  margin-bottom: 11px;
+  padding: 5px 9px;
+  font-size: 12px;
+  color: var(--fl-accent);
+  border-color: var(--fl-outline);
+  background: var(--fl-tint);
+}
+.inbox-repo-filter span {
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
 .inbox .inbox-clear {
   min-width: 32px;
   height: 32px;
@@ -462,13 +492,19 @@ body {
   font-variant-numeric: tabular-nums;
 }
 .inbox-meta { flex-wrap: nowrap; }
-.inbox-repo {
+.inbox .inbox-repo {
+  display: block;
+  min-width: 0;
+  font-size: inherit;
+  border: 0;
+  border-radius: 3px;
   text-overflow: ellipsis;
   white-space: nowrap;
   overflow: hidden;
   color: var(--fl-accent);
   font-weight: 600;
 }
+.inbox .inbox-repo:hover { text-decoration: underline; background: none; }
 .inbox-number { font-family: ui-monospace, Consolas, monospace; }
 .inbox-author {
   max-width: 28%;
@@ -520,12 +556,16 @@ body {
 .inbox-message { padding: 16px 0; text-align: center; }
 .inbox-message .reset { margin-left: 7px; }
 @container (max-width: 620px) {
+  .inbox-controls { flex-wrap: wrap; }
+  .inbox .search { max-width: none; flex: 1 0 100%; }
+  .inbox .inbox-sort { margin-right: auto; }
   .inbox-tabs { gap: 5px; }
   .inbox .inbox-filter { gap: 5px; padding: 9px; font-size: 13px; }
   .inbox-count { font-size: 13px; padding: 0 6px; }
   .inbox-grid { gap: 8px; }
 }
 @container (max-width: 480px) {
+  .inbox .inbox-sort { max-width: 43%; }
   .inbox .inbox-clear span { display: none; }
   .inbox .inbox-filter { flex-direction: column; justify-content: center; padding: 9px 2px; }
   .inbox-count { margin: 0; }

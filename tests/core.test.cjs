@@ -22,6 +22,26 @@ test('Inbox search accepts exact PR references and author handles without substr
   assert.deepEqual(search(''), items);
 });
 
+test('Inbox sorting leaves ties in place, keeps unknown data last and never mutates the source', () => {
+  const cards = [
+    { repo: 'org/maps', comments: '1', timestamp: 300 },
+    { repo: 'org/audio', comments: '', timestamp: NaN },
+    { repo: 'org/maps', comments: '10', timestamp: 100 },
+    { repo: 'org/maps', comments: '0', timestamp: 300 },
+  ];
+  const before = cards.slice();
+  for (const [mode, positions] of [
+    ['comments', [2, 0, 3, 1]],
+    ['newest', [0, 3, 2, 1]],
+    ['oldest', [2, 0, 3, 1]],
+    ['repo', [1, 0, 2, 3]],
+    ['github', [0, 1, 2, 3]],
+  ]) {
+    assert.deepEqual(inbox.orderCards(cards, mode), positions.map((i) => before[i]));
+    assert.deepEqual(cards, before);
+  }
+});
+
 test('Inbox recognizes GitHub groups and keeps drafts out of ready', () => {
   for (const [title, kind, count] of [
     ['Needs your review 3', 'action', 3],
