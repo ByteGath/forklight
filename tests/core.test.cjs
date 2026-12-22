@@ -22,6 +22,21 @@ test('Inbox search accepts exact PR references and author handles without substr
   assert.deepEqual(search(''), items);
 });
 
+test('Inbox search accepts PR tabs without treating their links as titles', () => {
+  const item = { repo: 'river/atlas', number: '12', title: 'Restore the zoom level' };
+  const base = 'https://github.com/River/Atlas/pull/12';
+  for (const path of ['/files#diff-aaa', '/changes/', '/checks?check_run_id=2', '/commits',
+    '/commits/abcdef0', '/files/' + 'd'.repeat(40), '/changes/abcdef0?view=split']) {
+    assert.ok(inbox.matchQuery(base + path + ' zoom')(item), path);
+    assert.equal(inbox.pullRef(base + path), null);
+    assert.equal(inbox.matchQuery(base + path)({ ...item, number: '123' }), false);
+  }
+  for (const invalid of [base + '/files/unknown', base + '/settings', base + '/checks/fake',
+    '//github.com/river/atlas/pull/12/files', 'https://github.com.example.org/river/atlas/pull/12/files']) {
+    assert.equal(inbox.matchQuery(invalid)(item), false);
+  }
+});
+
 test('Inbox sorting leaves ties in place, keeps unknown data last and never mutates the source', () => {
   const cards = [
     { repo: 'org/maps', comments: '1', timestamp: 300 },

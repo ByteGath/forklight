@@ -45,9 +45,16 @@
     }
   }
 
+  // A pasted PR tab still identifies the request. Keep the parser for real
+  // page links strict so a files or checks link cannot replace a card title.
+  function searchRef(term) {
+    const tab = /^(?:https:\/\/github\.com)?(\/[^/?#]+\/[^/?#]+\/pull\/[1-9]\d*)\/(?:checks|(?:changes|files|commits)(?:\/[a-f\d]{7,64})?)\/?(?:[?#].*)?$/i.exec(term);
+    return pullRef(tab ? tab[1] : term);
+  }
+
   function matchQuery(query) {
     const terms = clean(query).toLowerCase().split(' ').filter(Boolean).map((term) => {
-      const ref = pullRef(term);
+      const ref = searchRef(term);
       if (ref) return (item) => item.repo.toLowerCase() === ref.repo && item.number === ref.number;
       const parts = /^(?:([^/]+\/[^/]+))?#([1-9]\d*)$/.exec(term);
       if (parts && (!parts[1] || F.slug(parts[1]))) {
@@ -264,15 +271,39 @@
     let loaded = false;
     const search = el('input', {
       type: 'search', 'aria-label': 'Filter pull requests', placeholder: 'Title, repository, #number or @author',
-      spellcheck: 'false', autocomplete: 'off', input: draw,
-      keydown: (event) => {
-        event.stopPropagation();
-        if (event.key === 'Escape' && (active || repository || search.value)) {
-          event.preventDefault();
-          reset();
-        }
-      },
+      spellcheck: 'false', autocomplete: 'off', input: draw, keydown: browse,
+      title: 'Use ↑ and ↓ to browse matches. Esc clears the filters.',
+      'aria-keyshortcuts': 'ArrowDown ArrowUp Escape',
+      'aria-description': 'Use the arrow keys to browse pull requests and Escape to clear filters.',
     });
+    function browse(event) {
+      const fromSearch = event.target === search;
+      if (fromSearch) event.stopPropagation();
+      if (!cardsMode || event.isComposing || event.defaultPrevented ||
+          event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+      if (!fromSearch && !event.target.matches('.inbox-title')) return;
+
+      if (event.key === 'Escape') {
+        if (fromSearch && !(active || repository || search.value)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        // Holding Escape on a title must not clear the query after focus returns.
+        if (event.repeat) return;
+        if (fromSearch) reset();
+        else search.focus();
+        return;
+      }
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+      const links = [...results.querySelectorAll('.inbox-title')];
+      if (!links.length) return;
+      const down = event.key === 'ArrowDown';
+      const destination = fromSearch
+        ? (down ? links[0] : links.at(-1))
+        : links[links.indexOf(event.target) + (down ? 1 : -1)];
+      event.preventDefault();
+      event.stopPropagation();
+      (destination || search).focus();
+    }
     function reset() {
       active = '';
       repository = '';
@@ -314,7 +345,7 @@
       click: () => { repository = ''; draw(); search.focus(); },
     }, icon('repo', 14), repoName, icon('close', 13));
     const tabs = el('div', { class: 'inbox-tabs', role: 'group', 'aria-label': 'Filter by status' });
-    const results = el('div', { class: 'inbox-results' });
+    const results = el('div', { class: 'inbox-results', keydown: browse });
     const message = el('p', { class: 'inbox-message', role: 'status' });
     const partial = el('p', { class: 'inbox-note' }, 'Some sections are only partly loaded. Use GitHub view to expand them.');
     const buttons = new Map();
@@ -351,7 +382,9 @@
         icon('checks', 14), item.checks));
       if (item.comments) status.append(el('span', { title: 'Comments', 'aria-label': item.comments + ' comments', class: 'inbox-comments' },
         icon('changes', 14), item.comments));
-      const link = el('a', { href: item.href, class: 'inbox-title' }, item.title);
+      const link = el('a', {
+        href: item.href, class: 'inbox-title', 'aria-keyshortcuts': 'ArrowDown ArrowUp Escape',
+      }, item.title);
       return el('article', { 'data-fl-card': '', class: 'inbox-card' }, meta, link, status);
     }
 
@@ -413,6 +446,8 @@
       // Replacing the first group can move the entire shadow host.
       const focus = box.getRootNode().activeElement;
       const focusedCard = focus?.closest('[data-fl-card]')?.querySelector('.inbox-title')?.href;
+      const rect = focusedCard && focus.matches(':focus-visible') && focus.getBoundingClientRect();
+      const wasVisible = rect && rect.bottom > 0 && rect.top < innerHeight;
       const next = data.sources;
       for (const node of sources) if (!next.includes(node)) node.removeAttribute('data-fl-inbox-source');
       sources = next;
@@ -431,7 +466,7 @@
         const link = [...results.querySelectorAll('.inbox-title')].find((a) => a.href === focusedCard);
         const field = focus.matches('.inbox-repo') ? link?.closest('article').querySelector('.inbox-repo') : link;
         const target = focus.isConnected ? focus : field;
-        (cardsMode ? target || search : view).focus({ preventScroll: true });
+        (cardsMode ? target || search : view).focus({ preventScroll: !wasVisible });
       }
     }
 

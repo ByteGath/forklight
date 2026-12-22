@@ -40,7 +40,8 @@ Open [your Inbox](https://github.com/pulls/inbox). Forklight groups the pull req
 ![Fictional projects in the card view, with review status, checks and comment counts](docs/inbox.png)
 
 - Click a group to show just those cards. Click it again to see all groups.
-- Search by title, repository or `@author`. Use `#12` for an exact number or `river/atlas#12` to narrow it to one repository. You can also paste a GitHub PR link. Searches only look at loaded cards.
+- Search by title, repository or `@author`. Use `#12` for an exact number or `river/atlas#12` to narrow it to one repository. You can also paste a GitHub PR link, including a link to its files, changes, commits or checks. Searches only look at loaded cards.
+- Press **↓** in search to focus the first result or **↑** for the last. Use the arrows to move between titles and **Enter** to open one. **Esc** on a title returns to search with your filters intact.
 - Click a repository name on a card to show just that repository. Remove its filter above the groups to get back to your search.
 - Use the **GitHub order** menu to sort each group by newest or oldest activity, comment count or repository. Missing dates and counts go last. Sorting stays on this page and leaves GitHub's rows alone.
 - Click **Clear filters** or press **Esc** in the search box to clear the search, repository and group. Your sort order stays in place. Click a title to open that pull request.
@@ -75,7 +76,7 @@ npm run test:browser
 If you already have Chrome for Testing or Chromium, set `FORKLIGHT_BROWSER` to its executable path and skip the browser download.
 
 - `node scripts/preview.cjs` builds a standalone demo at `dist/Preview.html` with fictional repositories. Choose **Show PR inbox** to try the cards. Clicking a link shows its destination inside the demo. Reload to reset pins and settings.
-- `python scripts/package.py` builds `dist/forklight-0.2.5.zip` from an explicit file list using Python 3.10 or newer. The ZIP contains the extension and license only.
+- `python scripts/package.py` builds `dist/forklight-0.2.6.zip` from an explicit file list using Python 3.10 or newer. The ZIP contains the extension and license only.
 
 ## Contributing
 

@@ -1,6 +1,6 @@
 {
   "name": "forklight",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "private": true,
   "description": "Local repository pins, fork filters and pull request shortcuts for GitHub.",
   "scripts": {

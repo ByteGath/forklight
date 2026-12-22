@@ -1212,6 +1212,90 @@ test('unpacked extension on GitHub pages', { timeout: 85000 }, async (t) => {
     await page.setViewportSize({ width: 1220, height: 840 });
   });
 
+  await t.test('supports keyboard browsing in PR inbox Cards mode', async () => {
+    await page.setViewportSize({ width: 1220, height: 840 });
+    await page.goto(here + '/pulls/inbox');
+    await inboxCards(allInbox, true);
+    const navigations = [];
+    const onRequest = (req) => {
+      if (req.isNavigationRequest() && req.frame() === page.mainFrame()) navigations.push(new URL(req.url()).pathname);
+    };
+    const search = inbox.getByRole('searchbox', { name: 'Filter pull requests' });
+    const sort = inbox.getByRole('combobox', { name: 'Sort pull requests' });
+    const focused = () => inbox.evaluate((host) => {
+      const el = host.shadowRoot?.activeElement;
+      if (!el?.matches(':focus')) return null;
+      return el.matches('a.inbox-title') ? new URL(el.getAttribute('href'), location.origin).pathname
+        : el.getAttribute('aria-label') === 'Filter pull requests' ? 'search' : el.tagName;
+    });
+    const composing = (key) => inbox.evaluate((host, k) => host.shadowRoot.activeElement.dispatchEvent(
+      new KeyboardEvent('keydown', { key: k, bubbles: true, composed: true, cancelable: true, isComposing: true })
+    ), key);
+    page.on('request', onRequest);
+    try {
+      await search.fill('cache');
+      await inboxCards(['/river/atlas/pull/12', '/river/atlas/pull/15'], true);
+      for (const key of ['Control+ArrowDown', 'Shift+ArrowUp']) await page.keyboard.press(key);
+      await composing('ArrowDown');
+      assert.equal(await focused(), 'search');
+      await page.keyboard.press('ArrowDown');
+      assert.equal(await focused(), '/river/atlas/pull/12');
+      for (const key of ['Shift+ArrowDown', 'Control+ArrowUp']) await page.keyboard.press(key);
+      await composing('ArrowUp');
+      assert.equal(await focused(), '/river/atlas/pull/12');
+      await page.keyboard.press('ArrowDown'); assert.equal(await focused(), '/river/atlas/pull/15');
+      await page.keyboard.press('ArrowUp'); assert.equal(await focused(), '/river/atlas/pull/12');
+      await page.keyboard.down('Escape');
+      await page.keyboard.down('Escape');
+      await page.keyboard.up('Escape');
+      assert.equal(await focused(), 'search');
+      assert.equal(await search.inputValue(), 'cache');
+      await page.keyboard.press('ArrowUp'); assert.equal(await focused(), '/river/atlas/pull/15');
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
+      assert.equal(await search.inputValue(), '');
+      await inbox.getByRole('button', { name: /^Waiting/ }).click();
+      await search.fill(''); await sort.selectOption('comments');
+      await inboxCards(['/world/patch/pull/7', '/river/cinema/pull/18'], true);
+      await search.focus();
+      await page.keyboard.press('ArrowDown'); assert.equal(await focused(), '/world/patch/pull/7');
+      await page.keyboard.press('ArrowDown'); assert.equal(await focused(), '/river/cinema/pull/18');
+      await search.fill(here + '/world/patch/pull/7/files#diff-aaa');
+      await inboxCards(['/world/patch/pull/7'], true);
+      await page.keyboard.press('ArrowDown'); assert.equal(await focused(), '/world/patch/pull/7');
+      assert.deepEqual(navigations, []);
+      await Promise.all([page.waitForURL(here + '/world/patch/pull/7'), page.keyboard.press('Enter')]);
+      assert.deepEqual(navigations, ['/world/patch/pull/7']);
+    } finally { page.off('request', onRequest); }
+  });
+
+  await t.test('keeps keyboard focus visible when GitHub reorders or removes a result', async () => {
+    await page.setViewportSize({ width: 430, height: 400 });
+    await page.goto(here + '/pulls/inbox');
+    await inboxCards(allInbox);
+    await inbox.getByRole('button', { name: /^Waiting/ }).click();
+    const search = inbox.getByRole('searchbox');
+    const inView = (locator) => locator.evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      return el.matches(':focus') && rect.top >= 0 && rect.bottom <= innerHeight;
+    });
+    await search.press('ArrowDown');
+    const target = inbox.getByRole('link', { name: 'Add keyboard seek shortcut' });
+    assert.ok(await inView(target));
+    const inserted = await page.locator('#inbox-waiting + ul').evaluate((list) => {
+      const paths = Array.from({ length: 9 }, (_, i) => '/river/cinema/pull/' + (30 + i));
+      list.insertAdjacentHTML('afterbegin', paths.map((path) =>
+        '<li><h3><a href="' + path + '">Update timeline</a></h3></li>').join(''));
+      return paths;
+    });
+    await inboxCards([...inserted, ...allInbox.slice(1, 3)], true);
+    assert.ok(await inView(target));
+    await page.locator('#inbox-waiting + ul li').nth(inserted.length).evaluate((li) => li.remove());
+    await inboxCards([...inserted, allInbox[2]], true);
+    assert.ok(await inView(search));
+    await page.setViewportSize({ width: 1220, height: 840 });
+  });
+
   await t.test('does not activate on login pages or unrelated sites', async () => {
     for (const url of [
       here + '/login',
