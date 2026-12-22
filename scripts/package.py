@@ -8,7 +8,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPTS = ["core.js", "repos.js", "ui.js", "panel.js", "content.js"]
+SCRIPTS = ["core.js", "repos.js", "ui.js", "panel.js", "inbox.js", "content.js"]
 ALLOWED = {
     "manifest.json", "controls.css", "site.css", "popup.html", "popup.js",
     *SCRIPTS, *(f"icons/{size}.png" for size in (16, 32, 48, 128)),

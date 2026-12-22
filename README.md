@@ -29,6 +29,18 @@ Search and counts apply to the current page. Forklight uses the visibility infor
 
 To open directly to Public, choose **Settings → Start on → Public**. Existing **Start on Originals** preferences carry over. These filters only change the list on your screen. They do not change who can access a repository.
 
+## Pull request Inbox
+
+Open [your Inbox](https://github.com/pulls/inbox). Forklight groups the pull requests GitHub has loaded into **Needs action**, **Waiting** and **Ready**. Personal and team review requests appear under Needs action. Drafts stay separate. Passing checks alone never move a pull request into Ready.
+
+![Fictional projects in the card view, with review status, checks and comment counts](docs/inbox.png)
+
+- Click a group to show just those cards. Click it again to see all groups.
+- Filter by title, repository or PR number. Open a pull request by clicking its title.
+- **GitHub view** restores the original rows. Switch back with **Cards**. The choice is saved in this browser.
+- GitHub controls the repository list and date range. If a section is only partly loaded, switch to GitHub view and expand it. Counts cover the loaded cards.
+- Forklight recognizes the English Inbox headings. It leaves unrecognized layouts alone. Turn off **Pull request filters** in Settings to disable both cards and PR shortcuts.
+
 ## Shortcuts
 
 - On a fork, **Upstream PRs** opens a GitHub search for the fork owner's contributions to the source repo. The shortcut appears when GitHub supplies the upstream name.
@@ -54,8 +66,8 @@ npm run test:browser
 
 If you already have Chrome for Testing or Chromium, set `FORKLIGHT_BROWSER` to its executable path and skip the browser download.
 
-- `node scripts/preview.cjs` builds a standalone demo at `dist/Preview.html` with fictional repositories. Click a link to see its destination without leaving the demo. Reload to reset pins and settings.
-- `python scripts/package.py` builds `dist/forklight-0.2.0.zip` from an explicit file list using Python 3.10 or newer. The ZIP contains the extension and license only.
+- `node scripts/preview.cjs` builds a standalone demo at `dist/Preview.html` with fictional repositories. Choose **Show PR inbox** to try the cards. Clicking a link shows its destination inside the demo. Reload to reset pins and settings.
+- `python scripts/package.py` builds `dist/forklight-0.2.1.zip` from an explicit file list using Python 3.10 or newer. The ZIP contains the extension and license only.
 
 ## Contributing
 

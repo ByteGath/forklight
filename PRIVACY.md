@@ -14,6 +14,8 @@ The toolbar popup sends one internal message (`forklight:context`) to the active
 
 ## Stored data
 
+The Inbox uses pull request links, titles, authors, dates, review labels, checks and comment counts from the current page. It remembers only your choice of Cards or GitHub view. The extension does not store pull request data or send it to another service.
+
 Forklight uses `chrome.storage.local` in this browser profile. It does not save search terms or sync pins with other devices. Separate pin lists are a convenience, not a security boundary. Use separate browser profiles on a shared computer.
 
 - **Preferences** save your toggles, starting repository view, skin and accent color. Forklight reads visibility from the current GitHub page and does not save a list of your private repositories. It only stores names you explicitly pin.

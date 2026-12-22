@@ -19,6 +19,7 @@
     drawer,
     listBar,
     pullBar,
+    inbox,
     previousURL,
     timer,
     revision = 0;
@@ -34,6 +35,8 @@
   }
 
   function dispose() {
+    inbox?.destroy();
+    inbox = null;
     listBar?.visibility.disconnect();
     if (drawer?.dialog.open) drawer.dialog.close();
     for (const host of mounts) host.remove();
@@ -325,6 +328,24 @@
 
   function updatePulls() {
     const { repository, account } = view.where;
+    const board = globalThis.ForklightInbox;
+    const data = account && !repository && board.read(document, new URL(location.href));
+    if (data) {
+      pullBar?.host.remove();
+      pullBar = null;
+      if (!inbox) {
+        inbox = board.create(create('inbox'), (inboxCards) => {
+          chrome.storage.local.set({ inboxCards }).catch(() => {
+            console.warn('Forklight could not remember the Inbox view.');
+          });
+        }, schedule);
+      }
+      paint(inbox.box);
+      inbox.update(data, view.prefs.inboxCards);
+      return;
+    }
+    inbox?.destroy();
+    inbox = null;
     const scope = repository ? '/' + repository + '/pulls' : '/pulls';
     if (
       location.pathname.replace(/\/$/, '').toLowerCase() !== scope.toLowerCase() ||
@@ -384,6 +405,10 @@
     )
       updateRepos();
     if (prefs.pulls) updatePulls();
+    else if (inbox) {
+      inbox.destroy();
+      inbox = null;
+    }
     if (drawer?.dialog.open && drawer.view !== view) {
       drawer.panel.draw(view);
       drawer.view = view;
@@ -441,6 +466,7 @@
 
   const observer = new MutationObserver((records) => {
     if (
+      (inbox && !inbox.host.isConnected) ||
       records.some((r) =>
         r.type === 'attributes'
           ? r.target === html ||

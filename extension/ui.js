@@ -4,6 +4,11 @@
   const F = globalThis.Forklight;
   const ns = 'http://www.w3.org/2000/svg';
   const strokes = {
+    attention: 'M12 3 2 20h20L12 3zM12 9v4m0 3v.5',
+    cards: 'M3 4h8v7H3zM14 4h7v7h-7zM3 14h8v6H3zM14 14h7v6h-7z',
+    list: 'M3 6h1m4 0h13M3 12h1m4 0h13M3 18h1m4 0h13',
+    checks: 'M3 12h4l3-8 4 16 3-8h4',
+    edit: 'M3 21l1-5L17 3l4 4L8 20zM14 6l4 4',
     repo: 'M5 19V5a2 2 0 0 1 2-2h12v18H7a2 2 0 0 1 0-4h12M9 7v6',
     fork: 'M6 8v1a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V8M12 12v4M8.5 5.5a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0M20.5 5.5a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0M14.5 18.5a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0',
     pin: 'm9 3 10 0-2 3v5l3 3v1H6v-1l3-3V6L7 3zM13 15v6',

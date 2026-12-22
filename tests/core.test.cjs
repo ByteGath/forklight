@@ -3,6 +3,40 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const core = require('../extension/core.js');
+const inbox = require('../extension/inbox.js');
+
+test('Inbox recognizes GitHub groups and keeps drafts out of ready', () => {
+  for (const [title, kind, count] of [
+    ['Needs your review 3', 'action', 3],
+    ['Needs your teams’ review0', 'action', 0],
+    ['Collapse Needs action (1)', 'action', 1],
+    ['Your drafts', 'draft', null],
+    ['Waiting for review or checks 5', 'waiting', 5],
+    ['Ready to merge 2', 'ready', 2],
+  ]) {
+    const label = inbox.sectionInfo(title);
+    assert.equal(label.kind, kind);
+    assert.equal(label.count, count);
+  }
+  assert.equal(inbox.sectionInfo('Ready to merge all branches'), null);
+  assert.equal(inbox.sectionInfo('Unrecognized section'), null);
+});
+
+test('Inbox links stay on canonical GitHub pull request pages', () => {
+  const expected = 'https://github.com/river/atlas/pull/12';
+  assert.equal(inbox.pullRef('/river/atlas/pull/12?tab=files').href, expected);
+  assert.equal(inbox.pullRef(expected + '/').href, expected);
+  assert.equal(inbox.pullRef(expected + '#discussion_r1').fragment, '#discussion_r1');
+  for (const bad of [
+    'https://example.org/river/atlas/pull/12',
+    '//github.com/river/atlas/pull/12',
+    '/river/atlas/issues/12',
+    '/river/atlas/pull/12/files',
+    '/river/atlas/pull/0',
+    'javascript:void(0)',
+    '/river/bad%2Fname/pull/12',
+  ]) assert.equal(inbox.pullRef(bad), null);
+});
 
 test('upstream links only point to the expected public GitHub origin and author', () => {
   const url = new URL(core.contributions('octokit/rest.js', 'octocat'));

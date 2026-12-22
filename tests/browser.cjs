@@ -44,6 +44,37 @@ const pulls =
   '<header><h1 data-testid="header-title">Pull requests</h1></header>' +
   '<div data-hpc><ul data-listview-component="items-list"><li><h3>' +
   '<a href="/river/atlas/pull/4">Example change</a></h3></li></ul></div>';
+const inboxGroups =
+  '<div data-hpc id="inbox-groups">' +
+  '<section aria-labelledby="inbox-needs-action">' +
+  '<h2 id="inbox-needs-action"><button type="button" aria-expanded="true">Needs action <span>1</span></button></h2>' +
+  '<ul><li><h3><a href="/river/atlas/pull/12">Fix tile cache eviction</a></h3>' +
+  '<div class="meta"><span>river/atlas</span><span>Changes requested</span><span>2/3 checks passing</span>' +
+  '<a href="/river/atlas/pull/12#issuecomment-101">2 comments</a>' +
+  '<a href="/river/atlas/pull/12#comments">Comments</a></div></li></ul></section>' +
+  '<section aria-labelledby="inbox-waiting">' +
+  '<h2 id="inbox-waiting"><button type="button" aria-expanded="true">Waiting for review or checks <span>2</span></button></h2>' +
+  '<ul><li><h3><a href="/river/cinema/pull/18">Add keyboard seek shortcut</a></h3>' +
+  '<div class="meta"><span>river/cinema</span><span>Review required</span><span>1/2 checks passing</span>' +
+  '<a href="/river/cinema/pull/18#discussion_r202">1 comment</a>' +
+  '<a href="/river/cinema/pull/18#comments">Comments</a></div></li>' +
+  '<li><h3><a href="/world/patch/pull/7">Normalize route headers</a></h3>' +
+  '<div class="meta"><span>world/patch</span><span>Pending review</span><span>0/1 checks passing</span>' +
+  '<a href="/world/patch/pull/7#issuecomment-303">3 comments</a></div></li></ul></section>' +
+  '<section aria-labelledby="inbox-ready">' +
+  '<h2 id="inbox-ready"><button type="button" aria-expanded="true">Ready to merge <span>1</span></button></h2>' +
+  '<ul><li><h3><a href="/river/atlas/pull/15">Document cache limits</a></h3>' +
+  '<a href="/river/atlas/pull/15">Document cache limits</a>' +
+  '<div class="meta"><span>river/atlas</span>' +
+  '<a href="/river/atlas/pull/15#pullrequestreview-404">Approved</a>' +
+  '<span>3/3 checks passing</span></div></li></ul></section>' +
+  '<section aria-labelledby="inbox-draft">' +
+  '<h2 id="inbox-draft"><button type="button" aria-expanded="false">Drafts <span>0</span></button></h2>' +
+  '<ul></ul></section>' +
+  '</div>';
+const inboxPage =
+  '<header><h1>Inbox</h1><button id="inbox-repo-filter" type="button">Repository: All</button></header>' +
+  inboxGroups;
 const forkMeta =
   '<meta name="octolytics-dimension-repository_nwo" content="river/atlas">' +
   '<meta name="octolytics-dimension-repository_is_fork" content="true">' +
@@ -58,11 +89,14 @@ const fixture = (url) => {
       : parsed.searchParams.get('fixture') === 'mixed'
         ? mixed
         : classic;
-  const body = pathname.endsWith('/pulls')
-    ? pulls
-    : pathname === '/river/atlas'
-      ? '<article class="markdown-body">' + classic + '</article>'
-      : repos;
+  const body =
+    pathname === '/pulls' || pathname === '/pulls/inbox'
+      ? inboxPage
+      : pathname.endsWith('/pulls')
+        ? pulls
+        : pathname === '/river/atlas'
+          ? '<article class="markdown-body">' + classic + '</article>'
+          : repos;
   return (
     '<!doctype html><html data-color-mode="dark" data-dark-theme="dark"><head>' +
     '<meta name="user-login" content="' +
@@ -469,6 +503,215 @@ test('unpacked extension on GitHub pages', { timeout: 85000 }, async (t) => {
     await totals({ Public: 0, Archived: 1, Forks: 2, Originals: 3 });
     await group('Forks').click();
     await names(['secret-fork', 'badge-public']);
+  });
+
+  await t.test('renders personal PR inbox as grouped cards with safe controls', async () => {
+    const inbox = page.locator('[data-forklight="inbox"]');
+    const allInbox = [
+      '/river/atlas/pull/12',
+      '/river/cinema/pull/18',
+      '/world/patch/pull/7',
+      '/river/atlas/pull/15',
+    ];
+    const inboxCards = async (want) =>
+      page.waitForFunction((expected) => {
+        const host = document.querySelector('[data-forklight="inbox"]');
+        const got = [...(host?.shadowRoot?.querySelectorAll('[data-fl-card]') || [])]
+          .filter((el) => !el.hidden && !el.closest('[hidden]') && el.getClientRects().length > 0)
+          .map((el) => {
+            const href = el.querySelector('a[href]')?.getAttribute('href') || '';
+            return href ? new URL(href, location.origin).pathname : '';
+          });
+        return got.length === expected.length && expected.every((p) => got.includes(p));
+      }, want);
+
+    await page.setViewportSize({ width: 1220, height: 840 });
+    await page.goto(here + '/pulls/inbox');
+    await inbox.waitFor({ state: 'visible' });
+    assert.equal(await inbox.count(), 1);
+    assert.equal(await inbox.evaluate((el) => el.shadowRoot?.mode === 'open'), true);
+    await inboxCards(allInbox);
+    assert.equal(await page.locator('#inbox-groups li:visible').count(), 0);
+    await inbox.getByRole('button', { name: /^Needs action\D*1\b/ }).waitFor({ state: 'visible' });
+    await inbox.getByRole('button', { name: /^Waiting\D*2\b/ }).waitFor({ state: 'visible' });
+    await inbox.getByRole('button', { name: /^Ready\D*1\b/ }).waitFor({ state: 'visible' });
+
+    const cardLinks = await inbox.locator('[data-fl-card]').evaluateAll((cards) =>
+      cards.map((card) => {
+        const link = card.querySelector('a[href]');
+        return link ? { href: link.getAttribute('href'), text: link.textContent.trim() } : null;
+      })
+    );
+    const paths = cardLinks.map((entry) => {
+      assert.ok(entry?.href && entry.text, 'expected card to contain a titled link');
+      assert.ok(!/^\/\/|^\s*javascript:/i.test(entry.href), `unsafe card href: ${entry.href}`);
+      const parsed = new URL(entry.href, here);
+      assert.equal(parsed.protocol, 'https:');
+      assert.equal(parsed.origin, here);
+      assert.match(parsed.pathname, /^\/[^/]+\/[^/]+\/pull\/\d+$/);
+      assert.equal(parsed.hash, '');
+      return parsed.pathname;
+    });
+    assert.equal(new Set(paths).size, allInbox.length);
+    assert.deepEqual([...paths].sort(), [...allInbox].sort());
+    const needs = inbox.getByRole('button', { name: /^Needs action/ });
+    await needs.click();
+    await inboxCards(['/river/atlas/pull/12']);
+    const actionCard = await inbox.locator('[data-fl-card]').innerText();
+    assert.match(actionCard, /Changes requested/);
+    assert.match(actionCard, /2\/3/);
+    await needs.click();
+    await inboxCards(allInbox);
+
+    const rawLinks = await inbox.locator('a[href]').evaluateAll((els) =>
+      els.map((el) => el.getAttribute('href'))
+    );
+    assert.ok(rawLinks.length >= allInbox.length);
+    for (const raw of rawLinks) {
+      assert.ok(raw && !/^\/\/|^\s*javascript:/i.test(raw), `unsafe href: ${raw}`);
+      const parsed = new URL(raw, here);
+      assert.equal(parsed.protocol, 'https:');
+      assert.equal(parsed.origin, here);
+    }
+
+    const search = inbox.getByRole('searchbox', { name: 'Filter pull requests' });
+    await search.fill('eviction');
+    await inboxCards(['/river/atlas/pull/12']);
+    await search.fill('world/patch');
+    await inboxCards(['/world/patch/pull/7']);
+    await search.fill('no-such-pr');
+    await inboxCards([]);
+    await search.fill('');
+    await inboxCards(allInbox);
+
+    await page.locator('#inbox-repo-filter').evaluate((el) => {
+      el.addEventListener('click', () => { el.dataset.clicked = 'true'; }, { once: true });
+    });
+    await page.locator('#inbox-repo-filter').click();
+    assert.equal(await page.locator('#inbox-repo-filter').getAttribute('data-clicked'), 'true');
+
+    await inbox.getByRole('button', { name: 'GitHub view' }).click();
+    await inboxCards([]);
+    assert.equal(await page.locator('#inbox-groups li:visible').count(), 4);
+    await inbox.getByRole('button', { name: 'Cards' }).click();
+    await inboxCards(allInbox);
+    assert.equal(await page.locator('#inbox-groups li:visible').count(), 0);
+
+    await page.evaluate((html) => {
+      document.querySelector('#inbox-groups').outerHTML = html;
+      document.dispatchEvent(new Event('turbo:render'));
+    }, inboxGroups);
+    await settle();
+    assert.equal(await inbox.count(), 1);
+    await inboxCards(allInbox);
+    assert.equal(await page.locator('#inbox-groups li:visible').count(), 0);
+    await inbox.getByRole('button', { name: /^Needs action\D*1\b/ }).waitFor({ state: 'visible' });
+    await inbox.getByRole('button', { name: /^Waiting\D*2\b/ }).waitFor({ state: 'visible' });
+    await inbox.getByRole('button', { name: /^Ready\D*1\b/ }).waitFor({ state: 'visible' });
+
+    await page.goto(here + '/pulls');
+    await inbox.waitFor({ state: 'visible' });
+    assert.equal(await inbox.count(), 1);
+    await inboxCards(allInbox);
+
+    await page.setViewportSize({ width: 372, height: 785 });
+    await inboxCards(allInbox);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 372);
+    const overflow = await inbox.locator('[data-fl-card]').evaluateAll((cards) =>
+      cards.filter((card) => {
+        const rect = card.getBoundingClientRect();
+        return rect.left < 0 || rect.right > window.innerWidth + 1;
+      }).length
+    );
+    assert.equal(overflow, 0);
+
+    await showPopup();
+    await popup.getByRole('button', { name: 'Settings' }).click();
+    await popup.getByRole('switch', { name: 'Pull request filters' }).click();
+    await inbox.waitFor({ state: 'detached' });
+    assert.equal(await page.locator('#inbox-groups li:visible').count(), 4);
+    await popup.getByRole('button', { name: 'Reset settings' }).click();
+    await inbox.waitFor({ state: 'visible' });
+
+    await page.goto(here + '/river/atlas/pulls');
+    await page.locator('[data-forklight="pull-bar"]').waitFor({ state: 'visible' });
+    assert.equal(await inbox.count(), 0);
+    await page.goto(here + '/river/atlas');
+    await trigger.waitFor();
+    assert.equal(await inbox.count(), 0);
+    await page.goto(profile);
+    await bar.waitFor();
+    assert.equal(await inbox.count(), 0);
+    await page.setViewportSize({ width: 1220, height: 840 });
+  });
+
+  await t.test('follows native Inbox filtering, in-place updates and view changes', async () => {
+    await page.goto(here + '/pulls/inbox');
+    const inbox = page.locator('[data-forklight="inbox"]');
+    const card = inbox.locator('[data-fl-card]');
+    await inbox.waitFor();
+    const row = page.locator('#inbox-waiting + ul li').first();
+    await row.evaluate((el) => {
+      el.querySelector('h3 a').href = '/river/cinema/pull/44';
+      el.querySelector('h3 a').textContent = 'Restore playhead position';
+      el.querySelector('.meta span:nth-child(3)').firstChild.data = '2/2 checks passing';
+    });
+    const updated = inbox.locator('a[href$="/pull/44"]');
+    await updated.waitFor();
+    assert.equal(await updated.textContent(), 'Restore playhead position');
+    const text = await card.filter({ hasText: 'Restore playhead' }).innerText();
+    assert.match(text, /2\/2/);
+    assert.match(text, /Review required/);
+    await row.evaluate((el) => { el.hidden = true; });
+    await updated.waitFor({ state: 'detached' });
+    await inbox.getByRole('button', { name: /^Waiting\D*1\b/ }).waitFor();
+    await row.evaluate((el) => { el.hidden = false; });
+    await updated.waitFor();
+    await row.evaluate((el) => el.setAttribute('aria-hidden', 'true'));
+    await updated.waitFor({ state: 'detached' });
+    await row.evaluate((el) => el.removeAttribute('aria-hidden'));
+    await updated.waitFor();
+    await inbox.evaluate((el) => el.remove());
+    await updated.waitFor();
+    await inbox.getByRole('button', { name: 'GitHub view' }).evaluate((el) => el.click());
+    await settle();
+    assert.equal(await card.count(), 4);
+    await inbox.getByRole('button', { name: 'GitHub view' }).click();
+    await settle();
+    await page.reload();
+    await inbox.getByRole('button', { name: 'Cards' }).waitFor();
+    assert.equal(await page.locator('#inbox-groups li:visible').count(), 4);
+    await inbox.getByRole('button', { name: 'Cards' }).click();
+    await settle();
+  });
+
+  await t.test('handles flat Inbox sections while preserving unfamiliar content', async () => {
+    await page.goto(here + '/pulls/inbox');
+    const inbox = page.locator('[data-forklight="inbox"]');
+    await inbox.waitFor();
+    await page.locator('#inbox-groups').evaluate((root) => {
+      root.innerHTML = '<h2>Needs your teams’ review 1</h2><ul><li>' +
+        '<a href="/river/atlas/pull/55">#55</a><h3><a href="/river/atlas/pull/55">Review 3/5 floors</a></h3>' +
+        '<span>5/5</span><span>Awaiting approval</span></li></ul>' +
+        '<h2>Waiting for review or checks 1</h2><ul><li><a href="/river/atlas/pull/77">Keep waiting</a></li></ul>' +
+        '<section><summary aria-expanded="false">Ready to merge 3</summary></section>' +
+        '<section id="other"><h2>Other queue</h2><a href="/river/cinema/pull/88">Unrelated PR</a></section>';
+    });
+    const cards = inbox.locator('[data-fl-card]');
+    await inbox.getByRole('link', { name: 'Review 3/5 floors' }).waitFor();
+    assert.equal(await cards.count(), 2);
+    assert.match(await cards.first().innerText(), /5\/5/);
+    assert.equal(await page.locator('#other').isVisible(), true);
+    assert.equal(await page.locator('#inbox-groups summary').isVisible(), true);
+    assert.equal(await inbox.getByText(/partly loaded/).isVisible(), true);
+    await inbox.getByRole('button', { name: /^Ready/ }).click();
+    assert.equal(await cards.count(), 0);
+    await inbox.getByRole('button', { name: 'Show all' }).click();
+    assert.equal(await cards.count(), 2);
+    await page.goto(here + '/pulls?q=is%3Apr');
+    await settle();
+    assert.equal(await inbox.count(), 0);
+    assert.equal(await page.locator('#inbox-groups li:visible').count(), 4);
   });
 
   await t.test('does not activate on login pages or unrelated sites', async () => {

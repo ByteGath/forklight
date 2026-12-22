@@ -2,6 +2,9 @@
 html[data-fl-skin] [data-fl-hidden] {
   display: none !important;
 }
+html[data-fl-skin] [data-fl-inbox-source] {
+  display: none !important;
+}
 html[data-fl-skin] [data-forklight='launcher'] {
   display: flex;
   align-items: center;
@@ -19,6 +22,7 @@ html[data-fl-skin] [data-forklight='row-actions'] {
   line-height: 1;
 }
 html[data-fl-skin] [data-forklight='repo-bar'],
+html[data-fl-skin] [data-forklight='inbox'],
 html[data-fl-skin] [data-forklight='pull-bar'] {
   display: block;
   width: 100%;

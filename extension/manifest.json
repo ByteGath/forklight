@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Forklight for GitHub",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Separate forks from originals, pin repositories on this device and jump to the pull requests that need your attention.",
   "permissions": ["storage"],
   "icons": {
@@ -53,7 +53,7 @@
       "https://github.com/*/installations/*"
     ],
     "css": ["site.css"],
-    "js": ["core.js", "repos.js", "ui.js", "panel.js", "content.js"],
+    "js": ["core.js", "repos.js", "ui.js", "panel.js", "inbox.js", "content.js"],
     "run_at": "document_idle"
   }],
   "web_accessible_resources": [{

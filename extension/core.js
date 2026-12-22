@@ -17,6 +17,7 @@
     startView: 'all',
     cards: true,
     pulls: true,
+    inboxCards: true,
     skin: 'native',
     accent: 'mint',
   };
