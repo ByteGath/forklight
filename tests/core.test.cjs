@@ -71,6 +71,7 @@ test('safePage allows standard GitHub pages and blocks protected paths and other
     'https://github.com/octocat/Hello-World',
     'https://github.com/pulls',
     'https://github.com/octocat/settings-helper',
+    'https://github.com/session-helper/example',
   ];
   for (const url of allowed) {
     assert.equal(core.safePage(new URL(url)), true, `expected safe: ${url}`);
@@ -82,6 +83,9 @@ test('safePage allows standard GitHub pages and blocks protected paths and other
     'https://evil.example/octocat',
     'https://github.com/login',
     'https://github.com/login/device',
+    'https://github.com/session',
+    'https://github.com/session?return_to=%2F',
+    'https://github.com/session/check',
     'https://github.com/sessions/two-factor',
     'https://github.com/settings',
     'https://github.com/settings/profile',

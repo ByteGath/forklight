@@ -8,9 +8,9 @@ The browser gives Forklight access to read and change GitHub pages so it can add
 
 ## Page access
 
-The content script runs only on `https://github.com/*`. The manifest excludes `/login*`, `/sessions*`, `/settings*`, `/account/*`, `/password_reset*`, `/signup*`, `/*/settings*`, and `/apps/*/installations*`. At runtime, Forklight also skips `/auth` and `/logout` paths. The only web-accessible resource is `controls.css`, scoped to `https://github.com/*`.
+The content script runs only on `https://github.com/*`. The manifest excludes sign-in, sign-out, session, account, password reset, registration, settings and app installation routes. The extension checks the path again when GitHub navigates without a page reload. Repository names such as `settings-helper` remain valid. The only web-accessible resource is `controls.css`, scoped to `https://github.com/*`.
 
-The toolbar popup sends one internal message (`forklight:context`) to the active tab to read its current GitHub handle, repository slug, fork root, and light or dark mode. On non-GitHub tabs, excluded routes, or tabs opened before installation, it falls back to showing no active page context.
+The toolbar popup sends one internal message (`forklight:context`) to the active tab to read its current GitHub handle, repository slug, fork root, and light or dark mode. On non-GitHub tabs, excluded routes, or tabs opened before installation, it shows no active page context and does not load any pins. On a signed-out GitHub page it shows only the signed-out pins.
 
 ## Stored data
 

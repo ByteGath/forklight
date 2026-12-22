@@ -48,7 +48,11 @@ const fixture = (url) => {
     '<meta name="user-login" content="' +
     account +
     '">' +
-    (pathname.startsWith('/river/atlas') ? forkMeta : '') +
+    (pathname.startsWith('/river/atlas')
+      ? forkMeta
+      : pathname.startsWith('/river/settings-helper')
+        ? '<meta name="octolytics-dimension-repository_nwo" content="river/settings-helper">'
+        : '') +
     '<style>body{margin:0;background:#0d1117;color:white;font:14px sans-serif}main{padding:12px}' +
     'header{display:flex;justify-content:flex-end;padding:8px}ul{padding:0;list-style:none}' +
     'li{display:flex!important;flex-wrap:wrap}a{color:#75beff}h3{margin:0;width:100%}</style></head>' +
@@ -100,10 +104,14 @@ test('unpacked extension on GitHub pages', { timeout: 85000 }, async (t) => {
   await page.goto(profile);
   await trigger.waitFor({ state: 'visible' });
   const base = await page.locator('[data-forklight="launcher"] link').getAttribute('href');
-  const popup = await browser.newPage();
+  const openPopup = async () => {
+    const p = await browser.newPage();
+    p.setDefaultTimeout(5000);
+    p.on('pageerror', (e) => errors.push(e.message));
+    return p;
+  };
+  let popup = await openPopup();
   await page.bringToFront();
-  popup.setDefaultTimeout(5000);
-  popup.on('pageerror', (e) => errors.push(e.message));
   const showPopup = async () => {
     await page.bringToFront();
     await popup.goto(new URL('popup.html', base).href);
@@ -161,8 +169,26 @@ test('unpacked extension on GitHub pages', { timeout: 85000 }, async (t) => {
     await showPopup();
     await popup.getByText('@river').waitFor();
     assert.equal(await popup.getByText('river/cinema').count(), 1);
-    const pr = await popup.getByText('Changes requested').getAttribute('href');
+    const changes = popup.getByRole('link', { name: 'Changes requested' });
+    const pr = await changes.getAttribute('href');
     assert.equal(new URL(pr).searchParams.get('q'), 'is:pr author:@me is:open review:changes_requested');
+    assert.equal(await changes.getAttribute('target'), '_blank');
+    assert.equal(await changes.getAttribute('rel'), 'noopener noreferrer');
+    const popupUrl = popup.url();
+    const [opened] = await Promise.all([
+      browser.waitForEvent('page', { timeout: 5000 }),
+      changes.click(),
+    ]);
+    try {
+      await opened.waitForURL((url) => url.protocol === 'https:', { timeout: 5000 });
+      const openedUrl = new URL(opened.url());
+      assert.equal(openedUrl.origin, here);
+      assert.equal(openedUrl.pathname, '/pulls');
+      assert.equal(openedUrl.searchParams.get('q'), 'is:pr author:@me is:open review:changes_requested');
+      assert.equal(popup.url(), popupUrl);
+    } finally {
+      await opened.close();
+    }
   });
 
   await t.test('responds to list replacement and navigation without duplicating controls', async () => {
@@ -199,6 +225,16 @@ test('unpacked extension on GitHub pages', { timeout: 85000 }, async (t) => {
     await page.waitForFunction(() => !document.querySelector('[data-forklight]'));
     assert.equal(await page.locator('li:visible').count(), 3);
     assert.equal(await page.locator('[data-fl-skin],[data-fl-row],[data-fl-hidden]').count(), 0);
+    await popup.close();
+    popup = await openPopup();
+    await showPopup();
+    assert.equal(await popup.locator('h1').innerText(), 'Settings');
+    assert.equal(await popup.getByRole('button', { name: 'Back to navigation' }).count(), 0);
+    const enable = popup.getByRole('switch', { name: 'Enable Forklight' });
+    assert.equal(await enable.getAttribute('aria-checked'), 'false');
+    await enable.click();
+    await page.waitForFunction(() => Boolean(document.querySelector('[data-forklight="launcher"]')));
+    await count(2);
     await popup.getByRole('button', { name: 'Reset settings' }).click();
     await count(3);
     await page.getByRole('button', { name: 'Unpin river/cinema' }).waitFor();
@@ -240,7 +276,7 @@ test('unpacked extension on GitHub pages', { timeout: 85000 }, async (t) => {
     await popup.getByRole('button', { name: 'Settings' }).click();
     await popup.getByRole('button', { name: 'OLED' }).click();
     await page.locator('html[data-fl-skin="oled"]').waitFor();
-    await popup.getByRole('switch', { name: 'Repository filters & pins' }).click();
+    await popup.getByRole('switch', { name: 'Filters & pins on repo lists' }).click();
     await bar.waitFor({ state: 'detached' });
     assert.equal(await page.locator('li:visible').count(), 3);
     await popup.getByRole('button', { name: 'Reset settings' }).click();
@@ -253,14 +289,44 @@ test('unpacked extension on GitHub pages', { timeout: 85000 }, async (t) => {
     assert.equal(await trigger.innerText(), 'Forklight');
     await group('Pinned').click();
     await count(0);
+    await group('All').click();
+    await page.getByRole('button', { name: 'Pin river/atlas' }).click();
+    await page.getByRole('button', { name: 'Unpin river/atlas' }).waitFor();
+    await showPopup();
+    await popup.getByText('Sign in on GitHub').waitFor();
+    assert.equal(await popup.getByText('river/atlas').count(), 1);
   });
 
   await t.test('does not activate on login pages or unrelated sites', async () => {
-    for (const url of [here + '/login', here + '/settings/tokens', 'https://example.org/river']) {
+    for (const url of [
+      here + '/login',
+      here + '/login?return_to=%2Friver',
+      here + '/session?return_to=%2F',
+      here + '/sessions/two-factor',
+      here + '/auth',
+      here + '/logout',
+      here + '/settings',
+      here + '/settings/tokens',
+      here + '/river/project/settings',
+      here + '/river/project/settings?tab=help',
+      here + '/river/project/settings/options',
+      'https://example.org/river',
+    ]) {
       await page.goto(url);
       await settle();
       assert.equal(await page.locator('[data-forklight]').count(), 0);
+      if ([here + '/settings/tokens', here + '/session?return_to=%2F', 'https://example.org/river'].includes(url)) {
+        await showPopup();
+        await popup.getByText('Open GitHub to use Forklight').waitFor();
+        assert.equal(await popup.getByText('river/atlas').count(), 0);
+        assert.equal(await popup.getByText('Pinned repositories').count(), 0);
+      }
     }
+    await page.goto(here + '/river/settings-helper/pulls');
+    await trigger.waitFor();
+    const a = page.locator('[data-forklight="pull-bar"]').getByRole('link', { name: 'Approved' });
+    await a.waitFor();
+    assert.equal(new URL(await a.getAttribute('href')).pathname, '/river/settings-helper/pulls');
     assert.deepEqual(extras, []);
     assert.deepEqual(errors, []);
   });

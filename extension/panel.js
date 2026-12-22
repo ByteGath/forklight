@@ -105,7 +105,7 @@
               ),
             ]
           : []),
-        section('Pinned repositories', list),
+        ...(active ? [section('Pinned repositories', list)] : []),
         ...(account
           ? [
               section(
@@ -198,7 +198,7 @@
           'On GitHub',
           toggle('navigation', 'Navigation drawer'),
           toggle('identity', 'Account name in header'),
-          toggle('repositories', 'Repository filters & pins'),
+          toggle('repositories', 'Filters & pins on repo lists'),
           toggle('originalsFirst', 'Start on Originals'),
           toggle('cards', 'Repository cards'),
           toggle('pulls', 'Pull request filters')

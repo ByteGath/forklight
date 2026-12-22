@@ -6,9 +6,9 @@ Pick out your own projects, see which repos are forks, and jump from a fork to i
 
 ## Install from a folder
 
-1. Use the [extension folder](extension) from this checkout, or extract the Forklight ZIP. The folder you select should contain `manifest.json` directly.
+1. [Download the source ZIP](https://github.com/ByteGath/forklight/archive/refs/heads/main.zip), extract it and find the [extension](extension) folder inside `forklight-main`. It contains `manifest.json`. You can skip the build tools.
 2. Open `edge://extensions`, `chrome://extensions` or `brave://extensions` in the address bar.
-3. Turn on **Developer mode**, click **Load unpacked** and select that folder.
+3. Turn on **Developer mode**, click **Load unpacked** and select the **extension** folder.
 4. Refresh any open GitHub tabs. Keep the extension folder in place while you use it.
 
 For updates, replace the unpacked files and click **Reload** on the extension. There is no automatic updater.
@@ -20,7 +20,7 @@ For updates, replace the unpacked files and click **Reload** on the extension. T
 - Click the pin next to a repo. Open the drawer with **Alt + Shift + G** or the fork icon to find it again. Press **Esc** to close the drawer.
 - On a repository's pull request list, choose **Changes requested**, **Approved**, **Merged** or another review shortcut. Each opens a fresh GitHub search. **Awaiting review** means open, non-draft PRs with no reviews.
 
-The drawer shows the signed-in handle, even when you're on somebody else's profile. Open the [settings](docs/settings.png) to start on Originals, turn individual features off, or choose an accent and a finish. OLED darkens GitHub's dark theme. The extension popup can re-enable the drawer.
+The drawer shows the signed-in handle, even when you're on somebody else's profile. Open the [settings](docs/settings.png) to start on Originals, turn individual features off, or choose an accent and a finish. OLED darkens GitHub's dark theme. The toolbar popup opens links in new tabs. If you turn Forklight off, reopen the popup to turn it back on.
 
 ## Privacy
 
@@ -32,14 +32,20 @@ Run these from the project root. The unit tests and demo builder only require No
 
 ```sh
 npm test
-npm ci
+npm ci --ignore-scripts
 npx playwright install chromium
 npm run test:browser
 ```
 
-- `node scripts/preview.cjs` builds a standalone demo at `dist/Preview.html` using the same UI scripts and in-memory settings.
-- `python scripts/package.py` builds `dist/forklight-0.1.0.zip` from an explicit file list using Python 3.10 or newer. The ZIP contains the extension and license only.
+If you already have Chrome for Testing or Chromium, set `FORKLIGHT_BROWSER` to its executable path and skip the browser download.
 
-GitHub can change its page layout. If a control disappears, a report with the browser version, page type and what you expected is enough to start. Please leave private repository names out of screenshots.
+- `node scripts/preview.cjs` builds a standalone demo at `dist/Preview.html` using the same UI scripts and in-memory settings.
+- `python scripts/package.py` builds `dist/forklight-0.1.1.zip` from an explicit file list using Python 3.10 or newer. The ZIP contains the extension and license only.
+
+## Contributing
+
+[Report a bug or suggest a change](https://github.com/ByteGath/forklight/issues/new). If a control disappears, include the browser version, page type and what you expected. Crop out private repository names and account details.
+
+Pull requests are welcome. Keep each change focused and explain how you tested it. For a new GitHub layout, a small example with made-up names in [the browser tests](tests/browser.cjs) helps us keep it working. Please discuss new permissions or network access in an issue first.
 
 [MIT license](LICENSE) · ByteGath

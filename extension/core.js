@@ -48,7 +48,7 @@
   function safePage(url) {
     return (
       url.origin === host &&
-      !/^\/(login|sessions|settings|account|signup|password_reset|auth|logout)(\/|$)/i.test(url.pathname) &&
+      !/^\/(login|sessions?|settings|account|signup|password_reset|auth|logout)(\/|$)/i.test(url.pathname) &&
       !/\/(settings|installations)(\/|$)/i.test(url.pathname)
     );
   }
