@@ -98,9 +98,21 @@
 
   function headings(main) {
     const hits = [];
-    const candidates = 'h2,h3,h4,summary,button,[role="button"],[role="heading"],[aria-expanded]';
+    const group = 'section[aria-label][data-testid^="pulls-inbox-section-"]';
+    const candidates = group + ',h2,h3,h4,summary,button,[role="button"],[role="heading"],[aria-expanded]';
     for (const node of main.querySelectorAll(candidates)) {
       if (node.closest(ignore + ', a[href]') || hits.at(-1)?.node.contains(node)) continue;
+      // The dashboard puts an expand button, h2, count and info button side by side.
+      // Read their named section once, before either button can become a second heading.
+      if (node.matches(group)) {
+        const name = node.getAttribute('aria-label');
+        // The counter can have a sibling description that repeats the number for screen readers.
+        const counter = node.querySelector('[data-testid^="pulls-inbox-section-count-"]');
+        const count = clean((counter?.querySelector('[data-component="CounterLabel"]') || counter)?.textContent);
+        const label = sectionInfo(name + ' ' + count) || sectionInfo(name);
+        if (label && !node.querySelector(group)) hits.push({ ...label, node });
+        continue;
+      }
       if (node.querySelector('a[href*="/pull/"]')) continue;
       const label = sectionInfo(node.textContent) || sectionInfo(node.getAttribute('aria-label'));
       if (label) hits.push({ ...label, node });
@@ -202,6 +214,10 @@
   function container(doc, url) {
     if (url.origin !== F.host || !/^\/pulls(?:\/inbox)?\/?$/.test(url.pathname) || url.searchParams.get('q'))
       return null;
+    if (url.pathname.includes('/inbox')) {
+      const dashboard = doc.querySelector('[data-testid="pulls-dashboard-inbox"]');
+      if (dashboard && !dashboard.closest(ignore)) return dashboard;
+    }
     return doc.querySelector('main, [role="main"]') || doc.querySelector('react-app[app-name*="pull"]');
   }
 

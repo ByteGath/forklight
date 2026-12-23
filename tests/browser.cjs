@@ -876,6 +876,62 @@ test('unpacked extension on GitHub pages', { timeout: 85000 }, async (t) => {
     await settle();
   });
 
+  await t.test('reads each dashboard section once when its chevron, heading and info button are siblings', async () => {
+    await page.goto(here + '/pulls/inbox');
+    await inboxCards(allInbox);
+    const section = (id, label, count, body = '') =>
+      `<section aria-label="${label}" data-testid="pulls-inbox-section-${id}">
+         <div>
+           <button aria-label="${body ? 'Collapse' : 'Expand'} ${label}" aria-expanded="${Boolean(body)}"
+             aria-controls="pulls-inbox-section-body-${id}"></button>
+           <span role="tooltip" aria-hidden="true">Collapse</span>
+           <h2 id="pulls-inbox-section-${id}">${label}</h2>
+           <span data-testid="pulls-inbox-section-count-${id}">
+             <span aria-hidden="true" data-component="CounterLabel">${count}</span>
+             <span class="visually-hidden">${count} pull requests in this section</span>
+           </span>
+           <button aria-haspopup="true" aria-expanded="false" aria-label="About this section"></button>
+         </div>
+         ${body ? `<div id="pulls-inbox-section-body-${id}" data-testid="pulls-inbox-section-body-${id}">${body}</div>` : ''}
+       </section>`;
+    const links = Array.from({ length: 5 }, (_, i) => '/river/atlas/pull/' + (101 + i));
+    const waiting = links.map((href, i) =>
+      `<div role="listitem"><a href="${href}">Fix ${i + 1}</a><span>Awaiting approval</span><span>6/6</span></div>`
+    ).join('');
+    const markup = section('review-requested', 'Needs your review', 0) +
+      section('team-review-requested', "Needs your teams' review", 0) +
+      section('your-drafts', 'Your drafts', 0) +
+      section('waiting-for-review', 'Waiting for review or checks', 5, waiting) +
+      section('needs-action', 'Needs action', 0) + section('ready-to-merge', 'Ready to merge', 0);
+    await page.locator('#inbox-groups').evaluate((root, html) => {
+      root.dataset.testid = 'pulls-dashboard-inbox';
+      root.innerHTML = '<div>' + html + '</div>';
+    }, markup);
+
+    await inboxCards(links, true);
+    assert.equal(await inbox.count(), 1);
+    assert.equal(await inbox.locator('.inbox-section.waiting [data-fl-card]').count(), 5);
+    assert.equal(await page.locator('#inbox-groups section[aria-label]:visible').count(), 0);
+    assert.equal(await page.locator('#inbox-repo-filter').isVisible(), true);
+    assert.equal(await inbox.getByText(/partly loaded/).isVisible(), false);
+
+    const count = (id) => page.locator(`[data-testid="pulls-inbox-section-count-${id}"] [data-component="CounterLabel"]`);
+    await count('review-requested').evaluate((el) => { el.textContent = '2'; });
+    await inbox.getByText(/partly loaded/).waitFor();
+    const collapsed = page.locator('[data-testid="pulls-inbox-section-review-requested"]');
+    assert.equal(await collapsed.isVisible(), true);
+    await count('review-requested').evaluate((el) => { el.textContent = '0'; });
+    await collapsed.waitFor({ state: 'hidden' });
+    await count('waiting-for-review').evaluate((el) => { el.textContent = '6'; });
+    await inbox.getByText(/partly loaded/).waitFor();
+    await inbox.getByRole('button', { name: 'GitHub view' }).click();
+    await inboxCards([]);
+    assert.equal(await page.locator('#inbox-groups section[aria-label]:visible').count(), 6);
+    assert.equal(await page.getByRole('button', { name: 'Collapse Waiting for review or checks' }).isVisible(), true);
+    await inbox.getByRole('button', { name: 'Cards' }).click();
+    await inboxCards(links, true);
+  });
+
   await t.test('handles flat Inbox sections while preserving unfamiliar content', async () => {
     await page.goto(here + '/pulls/inbox');
     const inbox = page.locator('[data-forklight="inbox"]');
