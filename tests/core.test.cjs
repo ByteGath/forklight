@@ -288,3 +288,44 @@ test('pullsUrl builds global and repo-scoped filter URLs and rejects invalid inp
   assert.throws(() => core.pullsUrl('missing'));
   assert.throws(() => core.pullsUrl('open', 'invalid-repo'));
 });
+
+test('inbox layout stays local during writes and ignores superseded saves', async () => {
+  const writes = [];
+  const prefs = { inboxCards: true, inboxCompact: false };
+  let loads = 0;
+  const choices = inbox.layoutChoices(
+    (patch) => new Promise((resolve) => writes.push({ patch, resolve })),
+    () => loads++
+  );
+  const first = choices.save('inboxCompact', true);
+  assert.equal(choices.get('inboxCompact', prefs), true);
+  const latest = choices.save('inboxCompact', false);
+  const view = choices.save('inboxCards', false);
+  assert.deepEqual(writes.map((w) => w.patch), [{ inboxCompact: true }, { inboxCompact: false }, { inboxCards: false }]);
+  choices.changed({ inboxCompact: { newValue: true } });
+  writes[0].resolve();
+  await first;
+  assert.equal(choices.get('inboxCompact', { inboxCompact: true }), false);
+  assert.equal(choices.get('inboxCards', prefs), false);
+  assert.equal(loads, 0);
+  writes[1].resolve();
+  writes[2].resolve();
+  await Promise.all([latest, view]);
+  assert.equal(loads, 2);
+  assert.equal(choices.get('inboxCompact', { inboxCompact: true }), true);
+});
+
+test('a failed Inbox save lasts for this page until that preference changes', async (t) => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const prefs = { inboxCards: true, inboxCompact: false };
+  const choices = inbox.layoutChoices(() => Promise.reject(new Error('quota')), assert.fail);
+  await choices.save('inboxCards', false);
+  choices.changed({ skin: { newValue: 'oled' } });
+  assert.equal(choices.get('inboxCards', prefs), false);
+  assert.equal(warn.mock.callCount(), 1);
+  choices.changed({ inboxCards: {} });
+  assert.equal(choices.get('inboxCards', prefs), true);
+  await choices.save('inboxCompact', true);
+  choices.reset();
+  assert.equal(choices.get('inboxCompact', prefs), false);
+});

@@ -76,7 +76,7 @@ npm run test:browser
 If you already have Chrome for Testing or Chromium, set `FORKLIGHT_BROWSER` to its executable path and skip the browser download.
 
 - `node scripts/preview.cjs` builds a standalone demo at `dist/Preview.html` with fictional repositories. Choose **Show PR inbox** to try the cards. Clicking a link shows its destination inside the demo. Reload to reset pins and settings.
-- `python scripts/package.py` builds `dist/forklight-0.2.7.zip` from an explicit file list using Python 3.10 or newer. The ZIP contains the extension and license only.
+- `python scripts/package.py` builds `dist/forklight-0.2.8.zip` from an explicit file list using Python 3.10 or newer. The ZIP contains the extension and license only.
 
 ## Contributing
 

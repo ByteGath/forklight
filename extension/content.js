@@ -29,6 +29,12 @@
   const mounts = new Set();
   const board = globalThis.ForklightInbox;
   const watchInbox = board.observe(schedule);
+  const layout = board.layoutChoices((patch) => chrome.storage.local.set(patch), reloadStorage);
+
+  function reloadStorage() {
+    storageDirty = true;
+    refresh();
+  }
 
   function paint(box) {
     appearance(box, view.prefs, view.prefs.skin === 'oled' || view.dark);
@@ -364,15 +370,9 @@
     if (data) {
       pullBar?.host.remove();
       pullBar = null;
-      if (!inbox) {
-        inbox = board.create(create('inbox'), (preference) => {
-          chrome.storage.local.set(preference).catch(() => {
-            console.warn('Forklight could not remember the Inbox view.');
-          });
-        });
-      }
+      if (!inbox) inbox = board.create(create('inbox'), layout.save);
       paint(inbox.box);
-      inbox.update(data, view.prefs.inboxCards, view.prefs.inboxCompact);
+      inbox.update(data, layout.get('inboxCards', view.prefs), layout.get('inboxCompact', view.prefs));
       return;
     }
     inbox?.destroy();
@@ -452,6 +452,7 @@
     const where = pageContext();
     const url = pageAddress();
     if (!where.active) {
+      layout.reset();
       pageFilter = null;
       dispose();
       view = null;
@@ -464,9 +465,10 @@
           ? { prefs: view.prefs, pins: view.pins }
           : await F.state(where.account);
       if (request !== revision || url !== pageAddress()) return;
+      const newPage = previousURL !== url || where.account !== view?.where.account;
+      if (newPage || !state.prefs.enabled || !state.prefs.pulls) layout.reset();
       const changed =
-        previousURL !== url ||
-        where.account !== view?.where.account ||
+        newPage ||
         where.repository !== view?.where.repository ||
         !state.prefs.enabled ||
         (!state.prefs.navigation && view?.prefs.navigation);
@@ -531,7 +533,8 @@
   window.addEventListener('popstate', schedule);
   // pushState and replaceState may sort the same rows without a Turbo render.
   window.navigation?.addEventListener('currententrychange', schedule);
-  window.addEventListener('pageshow', () => {
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) layout.reset();
     storageDirty = true;
     schedule();
   });
@@ -552,10 +555,10 @@
       togglePanel();
     }
   });
-  chrome.storage.onChanged.addListener((_, area) => {
+  chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'local') {
-      storageDirty = true;
-      refresh();
+      layout.changed(changes);
+      reloadStorage();
     }
   });
   chrome.runtime.onMessage.addListener((msg, sender, reply) => {

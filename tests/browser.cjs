@@ -1005,6 +1005,49 @@ test('unpacked extension on GitHub pages', { timeout: 85000 }, async (t) => {
     await inboxCards(allInbox);
   });
 
+  await t.test('keeps row controls out of Inbox headings and preserves unknown queues', async () => {
+    await page.goto(here + '/pulls/inbox');
+    await inboxCards(allInbox);
+    await page.locator('#inbox-groups').evaluate((root) => {
+      root.innerHTML = '<ul><li><h2>Waiting for review or checks 2</h2><ul>' +
+        '<li><a href="/river/atlas/pull/51">Set the page size</a>' +
+        '<button aria-expanded="false">Ready to merge</button>' +
+        '<ul><li><a href="/river/atlas/pull/51#issuecomment-1">A comment</a>' +
+        '<button aria-expanded="false">More actions</button></li></ul></li>' +
+        '<li><a href="/river/atlas/pull/52">Queue another export</a><h4>Needs action</h4></li>' +
+        '</ul></li></ul>' +
+        '<section><h2>Ready to merge 2</h2>' +
+        '<div><h3><a href="/river/atlas/pull/53">Show notes</a></h3><time>Yesterday</time><button>Needs action</button></div>' +
+        '<div><a href="/river/atlas/pull/54">Create a copy</a></div></section>' +
+        '<article><button>Needs action 1</button><div><a href="/river/atlas/pull/56">Check filters</a></div></article>' +
+        '<section id="other"><h2>Other queue</h2><article><a href="/river/atlas/pull/55">Unrelated</a>' +
+        '<button aria-label="Ready to merge"></button></article></section>';
+    });
+    const waiting = ['/river/atlas/pull/51', '/river/atlas/pull/52'];
+    const ready = ['/river/atlas/pull/53', '/river/atlas/pull/54'];
+    await inboxCards([...waiting, ...ready, '/river/atlas/pull/56']);
+    await inbox.getByRole('button', { name: /^Waiting/ }).click();
+    await inboxCards(waiting);
+    await inbox.getByRole('button', { name: /^Ready/ }).click();
+    await inboxCards(ready);
+    assert.equal(await page.locator('#other').isVisible(), true);
+    await inbox.getByRole('button', { name: 'GitHub view' }).click();
+    assert.equal(await page.locator('#inbox-groups a:visible').count(), 7);
+    await inbox.getByRole('button', { name: 'Cards', exact: true }).click();
+  });
+
+  await t.test('keeps uncounted group buttons when a list item wraps several pulls', async () => {
+    await page.goto(here + '/pulls/inbox');
+    await inboxCards(allInbox);
+    await page.locator('#inbox-groups').evaluate((root) => {
+      root.innerHTML = '<ul><li><button aria-expanded="true">Ready to merge</button>' +
+        '<div><a href="/river/atlas/pull/71">Export layer</a></div>' +
+        '<div><a href="/river/atlas/pull/74">Import notes</a></div></li></ul>';
+    });
+    await inboxCards(['/river/atlas/pull/71', '/river/atlas/pull/74']);
+    await inbox.getByRole('button', { name: /^Ready\D*2\b/ }).waitFor();
+  });
+
   await t.test('does not combine adjacent sections headed by plain buttons', async () => {
     await page.goto(here + '/pulls/inbox');
     await inboxCards(allInbox);

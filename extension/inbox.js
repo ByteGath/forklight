@@ -96,6 +96,36 @@
     });
   }
 
+  const prLink = 'a[href*="/pull/"]';
+  const rowItem = 'li,article,tr,[role="listitem"],[role="row"]';
+
+  // Status controls can have the same names as real Inbox groups. Look
+  // for a PR in this row, ignoring comments and links in nested rows.
+  function inPullRow(main, node, counted = false) {
+    const item = node.closest(rowItem);
+    const row = item || node.parentElement;
+    if (!row || row === main || !main.contains(row)) return false;
+    if (!item && !(row.matches('div') && node.matches('button,[role="button"],[aria-expanded]'))) return false;
+    // Articles and counted buttons can introduce whole groups. Only
+    // consider them row actions when the title appears first.
+    const needsTitleFirst = !item || counted || item.matches('article') ||
+      node.closest('h2,h3,h4,summary,[role="heading"]');
+    const links = item ? prLink : ':scope > ' + prLink +
+      ',:scope > :is(h2,h3,h4,[role="heading"],[data-listview-item-title-container]) ' + prLink;
+    let target, followsTitle = false;
+    for (const link of row.querySelectorAll(links)) {
+      if (link.closest(rowItem) !== item || link.closest(ignore)) continue;
+      const ref = pullRef(link.getAttribute('href'));
+      if (!ref || ref.fragment) continue;
+      // Two distinct pulls make this a group wrapper, even without a count.
+      const href = ref.href.toLowerCase();
+      if (target && target !== href) return false;
+      target = href;
+      if (link.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) followsTitle = true;
+    }
+    return Boolean(target) && (!needsTitleFirst || followsTitle);
+  }
+
   function headings(main) {
     const hits = [];
     const group = 'section[aria-label][data-testid^="pulls-inbox-section-"]';
@@ -113,16 +143,15 @@
         if (label && !node.querySelector(group)) hits.push({ ...label, node });
         continue;
       }
-      if (node.querySelector('a[href*="/pull/"]')) continue;
+      if (node.querySelector(prLink)) continue;
       const label = sectionInfo(node.textContent) || sectionInfo(node.getAttribute('aria-label'));
-      if (label) hits.push({ ...label, node });
+      if (label && !inPullRow(main, node, label.count !== null)) hits.push({ ...label, node });
     }
     return hits;
   }
 
   // GitHub uses both wrapped sections and sibling heading/list pairs.
   // Do not hide an ancestor that could also contain another group or page controls.
-  const prLink = 'a[href*="/pull/"]';
   function blocks(main, head, heads) {
     function safe(node) {
       if (heads.some((other) => other !== head && node.contains(other.node))) return false;
@@ -130,7 +159,7 @@
           node.querySelector('h1,nav,aside,[role="toolbar"],[data-forklight]')) return false;
       for (const other of node.querySelectorAll('summary,h2,h3,h4,[role="heading"],[aria-expanded]')) {
         if (other.contains(head.node) || head.node.contains(other) || other.querySelector(prLink)) continue;
-        if (!other.closest('li,article,tr,[role="listitem"],[role="row"]')) return false;
+        if (!other.closest(rowItem) && !inPullRow(main, other)) return false;
       }
       return true;
     }
@@ -180,7 +209,7 @@
         return other && !other.fragment && other.href !== ref.href;
       })) break;
       row = parent;
-      if (row.matches('li,tr,article,[role="listitem"],[role="row"]')) break;
+      if (row.matches(rowItem)) break;
     }
     const signals = [];
     let comments = '', checks = '', review = '';
@@ -280,6 +309,34 @@
     };
   }
 
+  // Keep each choice local until its write completes. A failed save should
+  // not reset the current page on an unrelated GitHub render.
+  function layoutChoices(write, reload) {
+    const edits = new Map();
+    async function save(key, value) {
+      const choice = { value };
+      edits.set(key, choice);
+      try {
+        await write({ [key]: value });
+      } catch {
+        choice.failed = true;
+        if (edits.get(key) === choice) console.warn('Forklight could not remember the Inbox view.');
+        return;
+      }
+      // Older saves can finish after the user has clicked again.
+      if (edits.get(key) !== choice) return;
+      edits.delete(key);
+      reload(); // A write equal to the stored value produces no change event.
+    }
+    function changed(changes) {
+      for (const [key, choice] of edits) {
+        if (choice.failed && Object.hasOwn(changes, key)) edits.delete(key);
+      }
+    }
+    const get = (key, prefs) => edits.get(key)?.value ?? prefs[key];
+    return { save, get, changed, reset: () => edits.clear() };
+  }
+
   function create(unit, save) {
     const { el, icon } = globalThis.ForklightUI;
     const { box, host } = unit;
@@ -337,7 +394,7 @@
         if (!event.isTrusted) return;
         cardsMode = !cardsMode;
         show();
-        save({ inboxCards: cardsMode });
+        save('inboxCards', cardsMode);
       },
     });
     const sort = el('select', {
@@ -349,7 +406,7 @@
         if (!event.isTrusted) return;
         const enabled = !surface.hasAttribute('data-compact');
         setCompact(enabled);
-        save({ inboxCompact: enabled });
+        save('inboxCompact', enabled);
       },
     });
     const query = el('div', { class: 'inbox-query' },
@@ -495,7 +552,7 @@
     return { box, host, update, destroy };
   }
 
-  const api = { container, observe, read, create, sectionInfo, pullRef, matchQuery, orderCards };
+  const api = { container, observe, read, create, sectionInfo, pullRef, matchQuery, orderCards, layoutChoices };
   globalThis.ForklightInbox = api;
   if (typeof module === 'object') module.exports = api;
 })();
