@@ -5,6 +5,14 @@ html[data-fl-skin] [data-fl-hidden] {
 html[data-fl-skin] [data-fl-inbox-source] {
   display: none !important;
 }
+/* Label the native buttons when several sections can load another page. */
+html[data-fl-skin] [data-fl-inbox-more]:not([data-fl-inbox-more=""])::before {
+  content: attr(data-fl-inbox-more);
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
 html[data-fl-skin] [data-forklight='launcher'] {
   display: flex;
   align-items: center;

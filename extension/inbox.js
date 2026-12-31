@@ -250,26 +250,55 @@
     return doc.querySelector('main, [role="main"]') || doc.querySelector('react-app[app-name*="pull"]');
   }
 
+  // Keep GitHub's Load more control in its original DOM. Only hide the
+  // preceding rows and header, even when the control is inside the list.
+  function beforePager(root, titles, hidden) {
+    const label = /^load more\b/i;
+    for (const control of root.querySelectorAll('button,[role="button"],a[href]')) {
+      if (!label.test(clean(control.textContent)) && !label.test(clean(control.getAttribute('aria-label')))) continue;
+      if (control.closest(ignore + ', ' + prLink) || hidden(control)) continue;
+      const row = control.closest(rowItem);
+      if (row && root.contains(row) && row.querySelector(prLink)) continue;
+      const afterRows = [...titles.values()].every(({ link }) =>
+        link.compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING);
+      if (!afterRows) continue;
+      const preceding = [];
+      for (let node = control; node !== root; node = node.parentElement) {
+        for (let prev = node.previousElementSibling; prev; prev = prev.previousElementSibling) preceding.push(prev);
+      }
+      return preceding;
+    }
+    return null;
+  }
+
+  function clearMarks(node) {
+    node.removeAttribute('data-fl-inbox-source');
+    node.removeAttribute('data-fl-inbox-more');
+  }
+
   function read(main, url) {
+    // GitHub can reuse just a row or header in a new section. Remove our
+    // markers before reading the site's own visibility, even on copies.
+    // update() reapplies them synchronously, before paint.
+    main.querySelectorAll('[data-fl-inbox-source],[data-fl-inbox-more]').forEach(clearMarks);
     if (!url.pathname.includes('/inbox') && ![...main.querySelectorAll('h1,h2,[role="heading"]')]
       .some((el) => /^inbox$/i.test(clean(el.textContent)))) return null;
     const heads = headings(main);
     if (!heads.length) return null;
-    // The native container is hidden by our own CSS in Cards mode. Check the
-    // individual rows and ancestors for visibility changes made by GitHub.
+    // Check individual rows and their ancestors for native visibility changes.
     const cache = new Map();
     function hidden(el) {
       if (!el || el === main) return false;
       if (cache.has(el)) return cache.get(el);
       const hide = el.hidden || el.classList.contains('d-none') ||
         el.getAttribute('aria-hidden') === 'true' || el.style.display === 'none' ||
-        (!el.hasAttribute('data-fl-inbox-source') && getComputedStyle(el).display === 'none') ||
+        getComputedStyle(el).display === 'none' ||
         hidden(el.parentElement);
       cache.set(el, hide);
       return hide;
     }
-    const sources = [], cards = new Map();
-    let partial = false;
+    const sources = new Set(), cards = new Map(), pages = [];
+    let anchor, partial = false;
     for (const head of heads) {
       const parts = blocks(main, head, heads);
       const titles = findTitles(parts, hidden);
@@ -278,11 +307,17 @@
         if (prior && (prior.kind === 'action' || head.kind !== 'action')) continue;
         cards.set(key, { ...ref, title, kind: head.kind, reason: head.reason, ...rowDetails(link, root, ref) });
       }
-      if (head.count !== null && titles.size < head.count) partial = true;
-      if (titles.size || head.count === 0) sources.push(...parts);
+      const more = head.count !== null && titles.size < head.count;
+      const before = more && titles.size && parts.length === 1 && beforePager(parts[0], titles, hidden);
+      if (before) pages.push({ root: parts[0], kind: head.kind, reason: head.reason, loaded: titles.size, total: head.count });
+      else if (more) partial = true;
+      if (titles.size || head.count === 0) {
+        anchor ??= parts[0];
+        for (const node of before || parts) sources.add(node);
+      }
     }
     if (!cards.size) return null;
-    return { sources, cards: [...cards.values()], partial };
+    return { anchor, sources, cards: [...cards.values()], pages, partial };
   }
 
   // Keep observing the page when a native filter removes the last card.
@@ -340,7 +375,7 @@
   function create(unit, save) {
     const { el, icon } = globalThis.ForklightUI;
     const { box, host } = unit;
-    let sources = [], rows = [], active = '', repository = '', signature = '', cardsMode = true;
+    let sources = new Set(), pages = [], rows = [], active = '', repository = '', signature = '', cardsMode = true;
     let loaded = false;
     const search = el('input', {
       type: 'search', 'aria-label': 'Filter pull requests', placeholder: 'Title, repository, #number or @author',
@@ -420,7 +455,8 @@
     const tabs = el('div', { class: 'inbox-tabs', role: 'group', 'aria-label': 'Filter by status' });
     const results = el('div', { class: 'inbox-results', keydown: browse });
     const message = el('p', { class: 'inbox-message', role: 'status' });
-    const partial = el('p', { class: 'inbox-note' }, 'Some sections are only partly loaded. Use GitHub view to expand them.');
+    const partial = el('p', { class: 'inbox-note', role: 'status' },
+      'Some sections are only partly loaded. Use GitHub view to expand them.');
     const buttons = new Map();
     for (const [kind, label, glyph] of groups) {
       if (kind === 'draft') continue;
@@ -461,7 +497,17 @@
       return el('article', { 'data-fl-card': '', class: 'inbox-card' }, meta, link, status);
     }
 
+    function showPagers() {
+      for (const { root, kind, reason } of pages) {
+        const on = cardsMode && loaded;
+        root.toggleAttribute('data-fl-inbox-source', Boolean(on && active && active !== kind));
+        if (on) root.setAttribute('data-fl-inbox-more', pages.length > 1 ? reason : '');
+        else root.removeAttribute('data-fl-inbox-more');
+      }
+    }
+
     function draw() {
+      showPagers();
       clear.hidden = !cardsMode || !(search.value || active || repository);
       repoFilter.hidden = !repository;
       repoFilter.title = repository ? 'Clear repository filter for ' + repository : 'Clear repository';
@@ -473,14 +519,17 @@
       const sections = [];
       for (const [kind, label, glyph] of groups) {
         const matches = visible.filter((item) => item.kind === kind);
+        // Several GitHub review queues share a single Needs action tab.
+        const page = kind !== 'action' && !repository && !search.value &&
+          pages.find((p) => p.kind === kind && p.loaded === matches.length);
         const control = buttons.get(kind);
         if (control) {
           control.button.setAttribute('aria-pressed', active === kind);
-          control.count.textContent = matches.length;
+          control.count.textContent = page ? page.loaded + ' / ' + page.total : matches.length;
         }
         if (!matches.length || (active && active !== kind)) continue;
         sections.push(el('section', { class: 'inbox-section ' + kind },
-          el('h2', {}, icon(glyph), label, el('span', {}, matches.length)),
+          el('h2', {}, icon(glyph), label, el('span', {}, page ? page.loaded + ' of ' + page.total + ' loaded' : matches.length)),
           el('div', { class: 'inbox-grid' }, ...orderCards(matches, sort.value).map(card))));
       }
       results.replaceChildren(...sections);
@@ -501,6 +550,7 @@
 
     function show() {
       for (const node of sources) node.toggleAttribute('data-fl-inbox-source', cardsMode && loaded);
+      showPagers();
       surface.hidden = !cardsMode;
       query.hidden = !cardsMode;
       compact.hidden = !cardsMode;
@@ -521,14 +571,15 @@
       const focusedCard = focus?.closest('[data-fl-card]')?.querySelector('.inbox-title')?.href;
       const rect = focusedCard && focus.matches(':focus-visible') && focus.getBoundingClientRect();
       const wasVisible = rect && rect.bottom > 0 && rect.top < innerHeight;
-      const next = data.sources;
-      for (const node of sources) if (!next.includes(node)) node.removeAttribute('data-fl-inbox-source');
-      sources = next;
-      if (host.nextElementSibling !== sources[0]) sources[0].before(host);
+      for (const node of sources) if (!data.sources.has(node)) clearMarks(node);
+      for (const { root } of pages) if (!data.pages.some((p) => p.root === root)) clearMarks(root);
+      sources = data.sources;
+      pages = data.pages;
+      if (host.nextElementSibling !== data.anchor) data.anchor.before(host);
       partial.hidden = !data.partial;
       cardsMode = cards;
       setCompact(compactRows);
-      const nextSignature = JSON.stringify(data.cards);
+      const nextSignature = JSON.stringify([data.cards, pages.map(({ kind, loaded, total }) => [kind, loaded, total])]);
       if (nextSignature !== signature) {
         rows = data.cards;
         signature = nextSignature;
@@ -544,8 +595,11 @@
     }
 
     function destroy() {
-      for (const node of sources) node.removeAttribute('data-fl-inbox-source');
-      sources = [];
+      for (const node of sources) clearMarks(node);
+      for (const { root } of pages) clearMarks(root);
+      document.querySelectorAll('[data-fl-inbox-source],[data-fl-inbox-more]').forEach(clearMarks);
+      pages = [];
+      sources.clear();
       host.remove();
     }
 

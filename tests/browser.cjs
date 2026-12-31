@@ -932,6 +932,152 @@ test('unpacked extension on GitHub pages', { timeout: 85000 }, async (t) => {
     await inboxCards(links, true);
   });
 
+  await t.test('keeps GitHub pagination available past the first ten Waiting cards', async () => {
+    await page.goto(here + '/pulls/inbox');
+    await inboxCards(allInbox);
+    const links = Array.from({ length: 12 }, (_, i) => '/river/atlas/pull/' + (101 + i));
+    await page.locator('#inbox-groups').evaluate((root, urls) => {
+      root.dataset.testid = 'pulls-dashboard-inbox';
+      root.innerHTML = `
+        <section aria-label="Waiting for review or checks" data-testid="pulls-inbox-section-waiting-for-review">
+          <div>
+            <button aria-expanded="true" aria-label="Collapse Waiting for review or checks"></button>
+            <h2>Waiting for review or checks</h2>
+            <span data-testid="pulls-inbox-section-count-waiting-for-review">
+              <span data-component="CounterLabel">12</span><span>12 pull requests in this section</span>
+            </span>
+          </div>
+          <div data-testid="pulls-inbox-section-body-waiting-for-review">
+            <ul></ul><button type="button" id="more"><span>Load more</span></button>
+          </div>
+        </section>`;
+      const list = root.querySelector('ul');
+      const append = (href) => {
+        const li = document.createElement('li');
+        li.innerHTML = '<h3><a href="' + href + '">Change ' + href.split('/').pop() + '</a></h3>' +
+          '<button type="button">More actions</button>';
+        list.append(li);
+      };
+      urls.slice(0, 10).forEach(append);
+      const more = root.querySelector('#more');
+      more.addEventListener('click', (e) => {
+        if (!e.isTrusted) return;
+        more.disabled = true;
+        setTimeout(() => {
+          urls.slice(10).forEach(append);
+          more.remove();
+        }, 50);
+      });
+    }, links);
+    await inboxCards(links.slice(0, 10), true);
+    const more = page.locator('#more');
+    assert.ok(await more.isVisible(), 'the native control must survive switching to cards');
+    assert.equal(await page.locator('#inbox-groups li:visible').count(), 0);
+    await inbox.getByText(/10 of 12 loaded/).waitFor();
+    await inbox.getByRole('button', { name: /^Waiting\D*10 \/ 12$/ }).waitFor();
+    const compact = inbox.getByRole('button', { name: 'Compact rows' });
+    if (await compact.getAttribute('aria-pressed') !== 'true') await compact.click();
+    await inbox.getByRole('button', { name: /^Waiting/ }).click();
+    const search = inbox.getByRole('searchbox');
+    await search.fill('#112');
+    await inboxCards([]);
+    await more.click();
+    await inboxCards(links.slice(-1));
+    assert.equal(await search.inputValue(), '#112');
+    assert.equal(await compact.getAttribute('aria-pressed'), 'true');
+    await search.fill('');
+    await inboxCards(links, true);
+    await inbox.getByRole('button', { name: /^Waiting\D*12\b/ }).waitFor();
+    assert.equal(await inbox.locator('.inbox-note:visible').count(), 0);
+    assert.equal(await page.locator('#inbox-groups li:visible').count(), 0);
+    await inbox.getByRole('button', { name: 'GitHub view' }).click();
+    assert.equal(await page.locator('#inbox-groups li:visible').count(), 12);
+    await inbox.getByRole('button', { name: 'Cards', exact: true }).click();
+    await compact.click();
+    await settle();
+  });
+
+  await t.test('keeps each native Load more with its group across filters and re-renders', async () => {
+    await page.goto(here + '/pulls/inbox');
+    await inboxCards(allInbox);
+    const section = (title, start) => `<section aria-label="${title}" data-testid="pulls-inbox-section-${start}">
+      <div><h2>${title}</h2><span data-testid="pulls-inbox-section-count-${start}">3</span></div>
+      <div role="list">
+        <div role="listitem"><a href="/river/atlas/pull/${start}">Load more</a><button>Load more</button></div>
+        <div role="listitem"><button id="more-${start}" aria-label="Load more"></button></div>
+      </div>
+    </section>`;
+    await page.locator('#inbox-groups').evaluate((root, html) => {
+      root.dataset.testid = 'pulls-dashboard-inbox';
+      root.innerHTML = html;
+      root.addEventListener('click', (e) => {
+        if (!e.isTrusted || !e.target.id.startsWith('more-')) return;
+        const footer = e.target.parentElement;
+        const list = footer.parentElement;
+        const id = Number(e.target.id.slice(5)) + list.childElementCount - 1;
+        footer.insertAdjacentHTML('beforebegin', '<div role="listitem"><a href="/river/atlas/pull/' + id + '">Next ' + id + '</a></div>');
+        if (list.childElementCount === 4) footer.remove();
+        list.replaceWith(list.cloneNode(true));
+      });
+    }, section('Waiting for review or checks', 21) + section('Ready to merge', 31));
+    const links = (...ids) => ids.map((n) => '/river/atlas/pull/' + n);
+    await inboxCards(links(21, 31));
+    const waiting = page.locator('#more-21'), ready = page.locator('#more-31');
+    assert.ok(await waiting.isVisible() && await ready.isVisible());
+    const native = page.locator('#inbox-groups > section[aria-label]');
+    assert.equal(await native.locator('button:visible').count(), 2);
+    await page.addStyleTag({ content: '.filtered-out { display: none }' });
+    const first = native.first().locator('[role="listitem"]').first();
+    await first.evaluate((row) => row.classList.add('filtered-out'));
+    await inboxCards(links(31));
+    await first.evaluate((row) => row.classList.remove('filtered-out'));
+    await inboxCards(links(21, 31));
+    await inbox.getByRole('button', { name: /^Waiting/ }).click();
+    await ready.waitFor({ state: 'hidden' });
+    await waiting.click();
+    await inboxCards(links(21, 22), true);
+    await inbox.getByText('2 of 3 loaded').waitFor();
+    await inbox.getByRole('button', { name: 'GitHub view' }).click();
+    assert.equal(await native.locator('a:visible').count(), 3);
+    assert.ok(await ready.isVisible());
+    await inbox.getByRole('button', { name: 'Cards', exact: true }).click();
+    await waiting.click();
+    await inboxCards(links(21, 22, 23), true);
+    assert.equal(await waiting.count(), 0);
+    await inbox.getByRole('button', { name: /^Waiting/ }).click();
+    await ready.waitFor();
+    await inboxCards(links(21, 22, 23, 31), true);
+    assert.equal(await native.locator('a:visible').count(), 0);
+    await inbox.getByRole('button', { name: 'GitHub view' }).click();
+    assert.equal(await native.locator('a:visible').count(), 4);
+    await inbox.getByRole('button', { name: 'Cards', exact: true }).click();
+    await inboxCards(links(21, 22, 23, 31), true);
+
+    // Even if only the header is reused, it must not inherit a stale mask.
+    await native.last().evaluate((section) => {
+      const fresh = document.createElement('section');
+      fresh.setAttribute('aria-label', section.getAttribute('aria-label'));
+      fresh.dataset.testid = section.dataset.testid;
+      fresh.appendChild(section.firstElementChild.cloneNode(true));
+      section.replaceWith(fresh);
+    });
+    await inboxCards(links(21, 22, 23), true);
+    await native.last().getByRole('heading', { name: 'Ready to merge' }).waitFor();
+    await native.last().evaluate((node, html) => { node.outerHTML = html; }, section('Ready to merge', 31));
+    await inboxCards(links(21, 22, 23, 31), true);
+
+    // A page update can copy the hidden header before dropping the last row.
+    await page.locator('#inbox-groups').evaluate((root) => {
+      const copy = root.querySelector('section[aria-label="Ready to merge"]').cloneNode(true);
+      copy.querySelector('[role="list"]').remove();
+      copy.querySelector('h2').innerHTML = '<button aria-expanded="false">Expand Ready to merge</button>';
+      root.replaceChildren(copy);
+    });
+    await inbox.waitFor({ state: 'detached' });
+    await page.getByRole('button', { name: 'Expand Ready to merge' }).waitFor();
+    assert.equal(await page.locator('[data-fl-inbox-source],[data-fl-inbox-more]').count(), 0);
+  });
+
   await t.test('handles flat Inbox sections while preserving unfamiliar content', async () => {
     await page.goto(here + '/pulls/inbox');
     const inbox = page.locator('[data-forklight="inbox"]');

@@ -47,7 +47,8 @@ Open [your Inbox](https://github.com/pulls/inbox). Forklight groups the pull req
 - Click **Clear filters** or press **Esc** in the search box to clear the search, repository and group. Your sort order stays in place. Click a title to open that pull request.
 - Click **Compact** next to the sort menu to get one row per pull request. Click it again for full cards. Both layouts preserve your search, filters and order.
 - **GitHub view** restores the original rows. Switch back with **Cards**. This browser remembers the view and compact setting.
-- GitHub controls the repository list and date range. If a section is only partly loaded, switch to GitHub view and expand it. Counts cover the loaded cards.
+- GitHub controls the repository list and date range. When GitHub splits a section into pages, click **Load more** below the cards to bring in the next page. Your filters, sort order and layout stay in place. A count like **10 / 12** means ten requests are loaded out of twelve. Search and repository filters count only matching cards that have loaded.
+- For collapsed sections or unfamiliar layouts, use **GitHub view** to expand the section, then switch back to **Cards**.
 - Forklight recognizes the English Inbox headings. It leaves unrecognized layouts alone. Turn off **Pull request filters** in Settings to disable both cards and PR shortcuts.
 
 ## Shortcuts
@@ -76,7 +77,7 @@ npm run test:browser
 If you already have Chrome for Testing or Chromium, set `FORKLIGHT_BROWSER` to its executable path and skip the browser download.
 
 - `node scripts/preview.cjs` builds a standalone demo at `dist/Preview.html` with fictional repositories. Choose **Show PR inbox** to try the cards. Clicking a link shows its destination inside the demo. Reload to reset pins and settings.
-- `python scripts/package.py` builds `dist/forklight-0.2.8.zip` from an explicit file list using Python 3.10 or newer. The ZIP contains the extension and license only.
+- `python scripts/package.py` builds `dist/forklight-0.2.9.zip` from an explicit file list using Python 3.10 or newer. The ZIP contains the extension and license only.
 
 ## Contributing
 
